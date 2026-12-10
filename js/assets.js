@@ -98,9 +98,32 @@
   const FW = SPR.W, FH = SPR.H, FOOT = SPR.FOOT;
   const up = f => { const c = PX.cv(FW, FH), q = PX.ctx(c); q.imageSmoothingEnabled = false; q.drawImage(f, 0, 0, f.width * Z, f.height * Z); return c; };
   const upSheet = new WeakMap(), bigger = sh => { if (!upSheet.has(sh)) { const o = {}; for (const d of 'dulr') o[d] = sh[d].map(up); o.blink = {}; for (const d of 'dulr') o.blink[d] = up(sh.blink[d]); upSheet.set(sh, o); } return upSheet.get(sh); };
-  const frame = (src, { flip = false, up = 0, hue = 0 } = {}) => {
-    const c = PX.cv(FW, FH), q = PX.ctx(c), x = Math.round((FW - src.width) / 2), y = FOOT - src.height - up;
-    if (flip) { q.save(); q.translate(FW, 0); q.scale(-1, 1); q.drawImage(src, FW - x - src.width, y); q.restore(); } else q.drawImage(src, x, y);
+  /* 다리 나누기: 아래 22% 를 다리로 보고, 그 줄들의 무게중심에서 왼발 · 오른발을 가른다 */
+  const legs = new Map();
+  const legOf = src => {
+    if (legs.has(src)) return legs.get(src);
+    const w = src.width, h = src.height, hip = Math.round(h * .78), d = PX.ctx(src).getImageData(0, hip, w, h - hip).data; let sx = 0, n = 0;
+    for (let y = 0; y < h - hip; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { sx += x; n++; }
+    const o = { hip, cx: n ? Math.round(sx / n) : w >> 1 }; legs.set(src, o); return o;
+  };
+  /* 한 칸 그리기. step: 0 서기, -1 왼발 들기, 1 오른발 들기.
+     든 발은 무릎을 굽힌 듯 다리를 짧게 해 바닥에서 띄우고, 디딘 발은 몸이 올라간 만큼 늘려 땅에 붙인다 */
+  const frame = (src, { flip = false, step = 0, hue = 0 } = {}) => {
+    const c = PX.cv(FW, FH), q = PX.ctx(c), w = src.width, h = src.height, x = Math.round((FW - w) / 2), top = FOOT - h;
+    q.imageSmoothingEnabled = false;
+    if (flip) { q.translate(FW, 0); q.scale(-1, 1); }
+    const X = flip ? FW - x - w : x;
+    if (!step) q.drawImage(src, X, top);
+    else {
+      const { hip, cx } = legOf(src), bob = 2, lift = 6, lh = h - hip;
+      q.drawImage(src, 0, 0, w, hip, X, top - bob, w, hip);                                   /* 몸 */
+      for (const [sx, sw, side] of [[0, cx, -1], [cx, w - cx, 1]]) {
+        if (sw <= 0) continue;
+        const up = side === step, y0 = top - bob + hip, y1 = up ? FOOT - lift : FOOT, nudge = up ? side * -1 : 0;   /* 든 발은 안쪽으로 살짝 */
+        q.drawImage(src, sx, hip, sw, lh, X + sx + nudge, y0, sw, y1 - y0);
+      }
+    }
+    q.setTransform(1, 0, 0, 1, 0, 0);
     if (hue) recolor(c, hue);
     return c;
   };
@@ -121,8 +144,9 @@
   }
   /* 앞모습 한 장 → 여덟 장 한 벌 (SPR.sheet 와 같은 모양) */
   function oneSheet(src, o = {}) {
-    const st = frame(src, o), bob = frame(src, { ...o, up: 2 }), sl = frame(src, { ...o, flip: !o.flip }), bl = frame(src, { ...o, flip: !o.flip, up: 2 });
-    const s = { d: [st, bob, st, bob], u: [st, bob, st, bob], r: [st, bob, st, bob], l: [sl, bl, sl, bl] };
+    const st = frame(src, o), a = frame(src, { ...o, step: -1 }), b = frame(src, { ...o, step: 1 });
+    const sl = frame(src, { ...o, flip: !o.flip }), al = frame(src, { ...o, flip: !o.flip, step: -1 }), bl = frame(src, { ...o, flip: !o.flip, step: 1 });
+    const s = { d: [st, a, st, b], u: [st, a, st, b], r: [st, a, st, b], l: [sl, al, sl, bl] };
     s.blink = { d: st, r: st, l: sl, u: st }; return s;
   }
   const JOBPIC = { hero: 'j-hero', warrior: 'j-warrior', sword: 'j-sword', mage: 'j-mage', archer: 'j-archer', bard: 'j-bard' };
