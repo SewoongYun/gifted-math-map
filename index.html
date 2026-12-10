@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>우연의 군도 · 영재교육원 체험 맵</title>
+<meta name="description" content="직업을 고르고 캐릭터를 꾸며 섬에서 섬으로 다리를 건너며 건물마다 놓인 책(이야기 · 실험 · 자물쇠 · 수첩)을 펼쳐 보는 영재교육원 수학 체험 맵">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect width='16' height='16' rx='2' fill='%235b3340'/><path d='M3 12h10v1H3zM4 10h8v2H4zM5 8h6v2H5zM6 6h4v2H6zM7 3h2v3H7z' fill='%23f2bd45'/></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="fx grade"></div>
+<div class="fx dof far"></div>
+<div class="fx dof top"></div>
+<div class="fx dof bot"></div>
+<div class="fx vignette"></div>
+<div id="labels"></div>
+
+<header class="hud">
+  <div class="plate who" id="who"></div>
+  <div class="plate where" id="where"></div>
+  <nav>
+    <button class="btn teal sm" id="btnRec">기록</button>
+    <button class="btn gold sm" id="btnMap">분류표<kbd>M</kbd></button>
+    <button class="btn wine sm" id="btnSet">설정</button>
+  </nav>
+</header>
+
+<div class="prompt" id="prompt"></div>
+<div class="say" id="say"></div>
+<div class="pad" id="pad"><i></i></div>
+<button class="act" id="act" aria-label="말 걸기 · 들어가기"><b>!</b></button>
+
+<section class="screen" id="title" hidden></section>
+<section class="screen" id="jobs" hidden></section>
+<div id="fade" class="in"></div>
+<div id="loading"><b>섬을 그리는 중…</b></div>
+
+<script src="data/world.js"></script>
+<script src="js/px.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/scenery.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/map.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/ui.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
