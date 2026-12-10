@@ -137,7 +137,7 @@ function glow(scene, x, y, h, size, col, a, o = {}) {
   const q = quad(scene, m, x, y, y + (o.bias ?? 3)); q.userData = { a, ph: x * .37 + y * .11 }; return q;
 }
 /* 사람: 여덟 장 한 벌을 한 그림에 모아 두고 칸만 바꾼다 */
-const ROW = { d: 0, u: 1, l: 2, r: 3 }, BL = { d: 0, r: 1, l: 2, u: 3 }, CW = SPR.W + 2, CH = SPR.H + 2, SK = SPR.K, HEAD = Math.round((SPR.FOOT - 2) * SK);
+const TURN = .2, ROW = { d: 0, u: 1, l: 2, r: 3 }, BL = { d: 0, r: 1, l: 2, u: 3 }, CW = SPR.W + 2, CH = SPR.H + 2, SK = SPR.K, HEAD = Math.round((SPR.FOOT - 2) * SK);
 function sheetTex(sheet) {
   const c = PX.cv(CW * 4, CH * 5), q = PX.ctx(c);
   for (const d of 'dulr') sheet[d].forEach((f, i) => q.drawImage(f, i * CW + 1, ROW[d] * CH + 1));
@@ -149,7 +149,17 @@ function actor(scene, sheet, x, y, o = {}) {
   const mesh = quad(scene, m, x, y, y), sh = shadowOf(scene, mesh, { haze: o.haze, a: .3 });
   const a = {
     mesh, sh, x, y, dir: 'd', walk: 0, blinkT: 2 + Math.random() * 3,
-    pose(dir, f, blink) { m.uniforms.rect.value.set(blink ? BL[dir] * CW : f * CW, blink ? CH * 4 : ROW[dir] * CH, CW, CH); },
+    /* 몸을 돌릴 때(왼쪽 ↔ 다른 쪽) 종이 인형처럼 납작해졌다가 반대로 펴진다 */
+    pose(dir, f, blink) {
+      const now = performance.now() / 1000;
+      if (dir !== a.want) { a.from = a.shown || dir; a.want = dir; a.t0 = now; }
+      const k = (now - (a.t0 || 0)) / TURN, flip = (a.from === 'l') !== (dir === 'l');
+      let show = dir, sx = 1;
+      if (flip && k < 1) { sx = Math.max(.06, Math.abs(Math.cos(k * Math.PI))); if (k < .5) { show = a.from; f = 0; blink = false; } }
+      a.shown = show;
+      m.uniforms.rect.value.set(blink ? BL[show] * CW : f * CW, blink ? CH * 4 : ROW[show] * CH, CW, CH);
+      m.uniforms.box.value.set(-CW / 2 * SK * sx, (SPR.FOOT + 1 - CH) * SK, CW * SK * sx, CH * SK);
+    },
     sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); },
     sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; },
     idle(dt, dir) { a.blinkT -= dt; if (a.blinkT < -.13) a.blinkT = 2 + Math.random() * 3.5; a.pose(dir, 0, a.blinkT < 0); }
