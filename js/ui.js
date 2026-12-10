@@ -52,7 +52,7 @@
       <h1>${esc(W.title)}</h1>
       <p class="lead">${esc(W.intro)}</p>
       <div class="row">${saved ? `<button class="btn gold" data-go="resume">이어서 탐험 · ${esc(who)}</button><button class="btn wine" data-go="new">다시 꾸미기</button>` : '<button class="btn gold" data-go="new">탐험 시작</button>'}</div>
-      <p class="keys"><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 걷기</span><span><kbd>Space</kbd> 말 걸기 · 들어가기</span><span><kbd>M</kbd> 분류표</span></p>
+      <p class="keys"><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 걷기</span><span><kbd>Space</kbd> 말 걸기 · 들어가기</span><span><kbd>Q</kbd><kbd>E</kbd> 돌려 보기 · 끌어도 돼요</span><span><kbd>M</kbd> 분류표</span></p>
     </div>`;
     t.hidden = false; refresh();
     t.onclick = e => { const g = e.target.closest('[data-go]'); if (!g) return; if (g.dataset.go === 'resume') { t.hidden = true; refresh(); UI.on.start?.(saved.look, saved.me); } else UI.pickJob(saved || {}); };

@@ -160,7 +160,7 @@
     }
     const A_ = ART.A, C = ART.C, deco = (o, x, y, e) => put(o, x, y, e);
     /* 가로 다리 난간: 뒤쪽은 캐릭터 뒤에, 앞쪽은 캐릭터 앞에 그려진다 */
-    for (const b of hb) { put({ img: b.rail, ax: 0, ay: b.rail.height }, b.x, b.y + 8); put({ img: b.rail, ax: 0, ay: b.rail.height }, b.x, b.y + 32, { front: true }); }
+    for (const b of hb) { put({ img: b.rail, ax: 0, ay: b.rail.height }, b.x, b.y + 8, { wall: true }); put({ img: b.rail, ax: 0, ay: b.rail.height }, b.x, b.y + 32, { front: true, wall: true }); }
     deco(A_.barrier(), stub.x, stub.y0 + 42); deco(A_.scaffold(), stub.x + 30, stub.y0 + 58); blockers.push(['r', stub.x - 10, stub.y0 + 34, 20, 14]);
     deco({ ...ART.B.tent(), r: 0 }, 880, 668);
     /* 열병의 마을: 병이 번진 집이 하나, 둘, 넷 */
