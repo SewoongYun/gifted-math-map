@@ -11,7 +11,7 @@
     'n-bush', 'n-bush2', 'n-flowers', 'n-rock', 'n-rock2', 'n-rock3', 'n-crystal', 'n-reed', 'n-stump', 'n-mush', 'n-grass',
     'p-lamp', 'p-sign', 'p-barrel', 'p-crates', 'p-well', 'p-bench', 'p-fence', 'p-pot', 'p-sailboat', 'p-rowboat', 'p-post', 'p-fire', 'p-cart', 'p-flag',
     'c-story', 'c-lab', 'c-lock', 'c-note', 'c-guide', 'l-story', 'l-lab', 'l-lock', 'l-note', 'l-guide',
-    'j-hero', 'j-warrior', 'j-sword', 'j-mage', 'j-archer', 'j-bard', ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => 'v' + i)
+    'j-hero', 'j-warrior', 'j-sword', 'j-mage', 'j-archer', 'j-bard', 'x-hero', 'x-warrior', 'x-sword', 'x-mage', 'x-archer', 'x-bard', ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => 'v' + i)
   ];
   const IMG = {}, HI = .5;
   const load = n => new Promise(res => {
@@ -163,7 +163,10 @@
     if (JOBPIC[spec.job] && IMG[JOBPIC[spec.job]]) return [JOBPIC[spec.job]];
     return null;
   };
-  const sheetOf = p => memo(p.join(','), () => oneSheet(IMG[p[0]], { hue: p[1] || 0, flip: !!p[2] }));
+  /* 복셀 모형 재료: 직업은 x-* (도트 한 칸 = 큐브 한 개), 주민은 그림을 반으로 줄여 쓴다 */
+  const voxOf = p => { const j = p[0].startsWith('j-') ? 'x-' + p[0].slice(2) : null, size = IMG[p[0]].height * SPR.K;
+    if (j) return IMG[j] ? { img: j, size, flip: !!p[2] } : null; return { img: p[0], down: 2, hue: p[1] || 0, flip: !!p[2], size }; };
+  const sheetOf = p => memo(p.join(','), () => Object.assign(oneSheet(IMG[p[0]], { hue: p[1] || 0, flip: !!p[2] }), { vox: voxOf(p) }));
   const S = { sheet: SPR.sheet, npc: SPR.npc, custom: SPR.custom, job: SPR.job, look: SPR.look };
   SPR.npc = o => { const spec = S.npc(o); spec.pic = FOLK[o.name] || ['v' + (Math.abs([...(o.name || '')].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7)) % 8), 120]; return spec; };
   SPR.custom = o => ({ ...S.custom(o), job: (o && o.job) || 'hero' });
@@ -173,5 +176,5 @@
   Object.defineProperty(SPR, 'fixed', { get: () => !!IMG['j-hero'] });   /* 그림 캐릭터는 차림을 바꾸지 않는다 */
   Object.defineProperty(SPR, 'FACE', { get: () => IMG['j-hero'] ? [18, FOOT - 108, 64, 60] : [18, 4, 64, 64] });
 
-  window.ASSETS = { IMG, ready: Promise.all(NAMES.map(load)).then(patch).catch(e => console.warn('그림 파일을 쓰지 못했어요', e)) };
+  window.ASSETS = { IMG, recolor, ready: Promise.all(NAMES.map(load)).then(patch).catch(e => console.warn('그림 파일을 쓰지 못했어요', e)) };
 })();

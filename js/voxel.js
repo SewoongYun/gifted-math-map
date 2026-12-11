@@ -1,0 +1,192 @@
+/* 복셀 사람: 도트 그림 한 장을 작은 큐브로 쌓아 입체 모형으로 만든다.
+   - 그림의 점 하나 = 큐브 기둥 하나. 기둥의 두께는 '가장자리에서 얼마나 안쪽인가'로 정한다
+     (머리·몸통은 두툼하게, 칼날·활시위는 얇게).
+   - 앞쪽 절반은 그림 색, 뒤쪽 절반은 뒷모습 색(얼굴 자리는 옆 머리카락 색으로 덮는다).
+   - 다리(아래 22%)는 엉덩이를 축으로 앞뒤로 흔들고, 몸은 바라보는 쪽으로 천천히 돈다.
+   - 지도 무대의 bend(시점 돌리기)와 KY·KZ 늘리기를 그대로 따른다: 큐브 하나가 화면에서 정육면체로 보인다. */
+export function makeVox(THREE, U, opt) {
+  const { IMG, recolor, KZ } = opt;
+  const HIP = .78, MAXD = 13, FRONT = .25, DZ = .6;   /* DZ: 깊이를 화면에서 줄여 보이게(위에서 내려다볼 때 머리가 길쭉해지지 않게) */
+
+  /* ── 그림 → 칸(색·채움) ── */
+  function gridOf(spec) {
+    const src = IMG[spec.img]; if (!src) return null;
+    const f = spec.down || 1, w = Math.round(src.width / f), h = Math.round(src.height / f);
+    const d = src.getContext('2d').getImageData(0, 0, src.width, src.height).data, col = new Uint8Array(w * h * 3), on = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      /* f 칸 묶음에서 가장 많은 색(도트가 또렷하게) */
+      const bins = new Map(); let n = 0, all = 0;
+      for (let yy = Math.floor(y * f); yy < Math.min(src.height, Math.floor((y + 1) * f)); yy++) for (let xx = Math.floor(x * f); xx < Math.min(src.width, Math.floor((x + 1) * f)); xx++) {
+        all++; const i = (yy * src.width + xx) * 4; if (d[i + 3] < 128) continue; n++;
+        const q = (d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4), b = bins.get(q) || [0, 0, 0, 0]; b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++; bins.set(q, b);
+      }
+      if (!all || n / all < .5) continue;
+      const b = [...bins.values()].sort((p, q) => q[3] - p[3])[0], X = spec.flip ? w - 1 - x : x, k = y * w + X;
+      on[k] = 1; col[k * 3] = b[0] / b[3]; col[k * 3 + 1] = b[1] / b[3]; col[k * 3 + 2] = b[2] / b[3];
+    }
+    if (spec.hue) {   /* 주민은 옷 색을 돌려 다른 사람처럼 */
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'), im = q.createImageData(w, h);
+      for (let k = 0; k < w * h; k++) { im.data.set([col[k * 3], col[k * 3 + 1], col[k * 3 + 2], on[k] ? 255 : 0], k * 4); }
+      q.putImageData(im, 0, 0); recolor(c, spec.hue); const r = q.getImageData(0, 0, w, h).data;
+      for (let k = 0; k < w * h; k++) { col[k * 3] = r[k * 4]; col[k * 3 + 1] = r[k * 4 + 1]; col[k * 3 + 2] = r[k * 4 + 2]; }
+    }
+    return { w, h, col, on };
+  }
+
+  /* 가장자리까지 거리(3-4 깎기): 두께의 바탕 */
+  function distOf({ w, h, on }) {
+    const D = new Float32Array(w * h), BIG = 1e6;
+    for (let k = 0; k < w * h; k++) D[k] = on[k] ? BIG : 0;
+    const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? 0 : D[y * w + x];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!D[k]) continue; D[k] = Math.min(D[k], at(x - 1, y) + 3, at(x, y - 1) + 3, at(x - 1, y - 1) + 4, at(x + 1, y - 1) + 4); }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; if (!D[k]) continue; D[k] = Math.min(D[k], at(x + 1, y) + 3, at(x, y + 1) + 3, at(x + 1, y + 1) + 4, at(x - 1, y + 1) + 4); }
+    return D.map(v => v / 3);
+  }
+
+  /* 옆·뒤 색: 어두운 윤곽선 점은 바로 안쪽의 색으로(옆에서 볼 때 검은 판처럼 보이지 않게) */
+  function sideOf({ w, h, col, on }, D) {
+    const out = col.slice(), lum = k => (col[k * 3] * .3 + col[k * 3 + 1] * .59 + col[k * 3 + 2] * .11) / 255;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; const L0 = lum(k); if (!on[k] || !(L0 < .2 || (L0 < .36 && D[k] <= 2.4))) continue;
+      let best = -1, bd = 1e9; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (!on[j] || lum(j) < .3 || (D[j] <= 1.5 && lum(j) < .4)) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = j; } }
+      if (best >= 0) for (let i = 0; i < 3; i++) out[k * 3 + i] = col[best * 3 + i] * .82; }
+    return out;
+  }
+  /* 뒷모습 색: 얼굴(머리 높이의 살빛 덩어리와 그 안의 눈·입)은 같은 줄 바깥쪽 머리카락 색으로 */
+  function backOf(g, side) {
+    const { w, h, col, on } = g, back = side.slice();
+    const hsl = k => { const r = col[k * 3] / 255, gg = col[k * 3 + 1] / 255, b = col[k * 3 + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, c = mx - mn;
+      let hh = 0; if (c) { hh = mx === r ? ((gg - b) / c) % 6 : mx === gg ? (b - r) / c + 2 : (r - gg) / c + 4; hh *= 60; if (hh < 0) hh += 360; }
+      return [hh, c / (1 - Math.abs(2 * l - 1) || 1), l]; };
+    const skin = k => { const [hh, s, l] = hsl(k); return on[k] && hh >= 5 && hh <= 40 && s > .2 && l > .6 && l < .96; };
+    /* 위쪽 55% 에서 가장 큰 살빛 덩어리 = 얼굴 */
+    const top = Math.floor(h * .55), lab = new Int32Array(w * h).fill(-1); let best = -1, bestN = 0;
+    for (let k = 0; k < w * top; k++) { if (!skin(k) || lab[k] >= 0) continue; const id = k, st = [k]; lab[k] = id; let n = 0;
+      while (st.length) { const c = st.pop(); n++; const x = c % w, y = (c / w) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= top) continue; const j = ny * w + nx; if (lab[j] < 0 && skin(j)) { lab[j] = id; st.push(j); } } }
+      if (n > bestN) { bestN = n; best = id; } }
+    if (best < 0) return back;
+    /* 줄마다 얼굴의 왼끝~오른끝을 얼굴로 보고(눈·입 포함), 바깥 머리카락 색으로 칠한다 */
+    for (let y = 0; y < top; y++) {
+      let a = -1, b = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === best) { if (a < 0) a = x; b = x; }
+      if (a < 0) continue;
+      const pick = (x0, dx) => { let last = -1; for (let x = x0, i = 0; x >= 0 && x < w && i < 6; x += dx, i++) { const k = y * w + x; if (!on[k]) break; last = k; const [, , l] = hsl(k); if (l > .22 && !skin(k)) return k; } return last; };
+      const L = pick(a - 1, -1), R = pick(b + 1, 1);
+      for (let x = a; x <= b; x++) { const s = (x - a) / Math.max(1, b - a), k = s < .5 ? (L >= 0 ? L : R) : (R >= 0 ? R : L); if (k < 0) continue; const t = y * w + x; back[t * 3] = col[k * 3]; back[t * 3 + 1] = col[k * 3 + 1]; back[t * 3 + 2] = col[k * 3 + 2]; }
+    }
+    return back;
+  }
+
+  /* ── 칸 → 큐브 겉면만 모은 모양 ── */
+  const cache = new Map();
+  function geometry(spec) {
+    const key = [spec.img, spec.down || 1, spec.hue || 0, spec.flip ? 1 : 0].join('|');
+    if (cache.has(key)) return cache.get(key);
+    const g = gridOf(spec); if (!g) return null;
+    const { w, h, col, on } = g, D = distOf(g), side = sideOf(g, D), back = backOf(g, side);
+    /* 두께: 가장자리에서 안쪽일수록 두껍게(둥근 몸), 이웃과 고르게 섞어 울퉁불퉁하지 않게 */
+    const raw = D.map((v, k) => on[k] ? Math.min(MAXD, 2 + v) : 0), half = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!on[k]) continue; let s = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (on[j]) { s += raw[j]; n++; } }
+      half[k] = Math.max(1, Math.round(Math.min(raw[k] + .5, s / n))); }
+    /* 다리: 아래 22% 를 무게중심에서 가른다 */
+    const hip = Math.round(h * HIP); let sx = 0, n = 0; for (let y = hip; y < h; y++) for (let x = 0; x < w; x++) if (on[y * w + x]) { sx += x; n++; }
+    const cx = n ? sx / n : w / 2, part = (x, y) => y < hip ? 0 : x < cx ? 1 : 2;
+    /* 앞면은 거의 평평하게(앞에서 보면 그림 그대로), 두께는 뒤로 쌓는다. 몸 한가운데가 z=0 에 오게 민다 */
+    const fz = new Int16Array(w * h); let mid = 0, cnt = 0;
+    for (let k = 0; k < w * h; k++) if (on[k]) { fz[k] = Math.round(half[k] * FRONT); mid += fz[k] - half[k]; cnt++; }
+    const shift = Math.round(mid / Math.max(1, cnt)); for (let k = 0; k < w * h; k++) fz[k] -= shift;
+    const fill = (x, y, z) => { if (x < 0 || y < 0 || x >= w || y >= h) return false; const k = y * w + x; return on[k] && z < fz[k] && z >= fz[k] - 2 * half[k]; };
+    const P = [], N = [], C = [], Q = [], A = [], I = [];
+    const ox = -w / 2;
+    /* 면 하나: 안쪽 점 (x,y,z) 에서 방향 (nx,ny,nz) 으로 */
+    const FACES = [
+      [1, 0, 0, [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]], [-1, 0, 0, [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]]],
+      [0, 1, 0, [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]]], [0, -1, 0, [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
+      [0, 0, 1, [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]], [0, 0, -1, [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]]
+    ];
+    const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = y * w + x; if (!on[k]) continue; const hd = half[k], pt = part(x, y), Y = h - 1 - y, f0 = fz[k];
+      for (let z = f0 - 2 * hd; z < f0; z++) {
+        const fr = z >= f0 - hd;
+        for (const [nx, ny, nz, quad] of FACES) {
+          const c = fr ? (nz === 1 ? col : side) : back;
+          /* 그림 칸은 위가 0 이라 y 는 반대로 */
+          const xx = x + nx, yy = y - ny, zz = z + nz;
+          if (fill(xx, yy, zz) && part(xx, yy) === pt) continue;
+          const base = P.length / 3;
+          for (let i = 0; i < 4; i++) { const v = quad[i]; P.push(ox + x + v[0], Y + v[1], z + v[2]); N.push(nx, ny, nz); C.push(c[k * 3] / 255, c[k * 3 + 1] / 255, c[k * 3 + 2] / 255); Q.push(...UV[i]); A.push(pt); }
+          I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(Q, 2));
+    geo.setAttribute('part', new THREE.Float32BufferAttribute(A, 1));
+    geo.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
+    geo.userData = { keep: true, hip: h - hip, h, w, legLen: h - hip };
+    cache.set(key, geo); return geo;
+  }
+
+  const VS = `
+uniform vec3 warp; uniform vec2 K; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean;
+attribute vec3 color; attribute float part;
+varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
+vec3 bend(vec3 w) {
+  vec2 u = vec2(sin(warp.z), cos(warp.z)), d = vec2(w.x - warp.x, w.z / K.y - warp.y);
+  d += (K.y - 1.) * dot(d, u) * u;
+  return vec3(warp.x + d.x, w.y, warp.y * K.y + d.y);
+}
+vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+void main() {
+  vec3 p = position, n = normal; p.z *= ${DZ.toFixed(2)};
+  if (part > .5) {   /* 다리: 엉덩이 축으로 앞뒤로 */
+    float a = part < 1.5 ? swing : -swing;
+    vec2 yz = rot(vec2(p.y - hip, p.z), a); p.y = hip + yz.x; p.z = yz.y; n.yz = rot(n.yz, a);
+  } else { p.y = hip + (p.y - hip) * breathe; }
+  p.y -= drop;
+  vec2 lz = rot(vec2(p.y, p.z), -lean); p.y = lz.x; p.z = lz.y; n.yz = rot(n.yz, -lean);   /* 걸을 때 살짝 앞으로 */
+  p *= vs;
+  vec2 f = vec2(sin(head), cos(head)), r = vec2(cos(head), -sin(head));
+  vec2 off = p.x * r + p.z * f;
+  vec3 a0 = modelMatrix[3].xyz;
+  vec3 w = bend(vec3(a0.x + off.x, p.y * K.x, a0.z + off.y * K.y));
+  vN = vec3(n.x * r.x + n.z * f.x, n.y, n.x * r.y + n.z * f.y);
+  vCol = color; vQ = uv;
+  vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv;
+}`;
+  const FS = `
+precision highp float;
+uniform vec3 light; uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
+varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
+void main() {
+  vec3 n = normalize(vN);
+  float sh = .64 + .46 * max(dot(n, light), 0.) + .1 * max(n.y, 0.);
+  /* 큐브 가장자리 줄: 큐브가 화면에서 충분히 클 때만 살짝 */
+  vec2 fw = fwidth(vQ), e = min(vQ, 1. - vQ) / max(fw, vec2(1e-4));
+  float big = 1. - smoothstep(.12, .3, max(fw.x, fw.y));
+  float edge = mix(1., .86, big * (1. - smoothstep(.4, 1.4, min(e.x, e.y))));
+  vec3 c = vCol * sh * edge * tint.rgb;
+  c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
+  gl_FragColor = vec4(c, tint.a);
+}`;
+
+  const LIGHT = new THREE.Vector3(-.45, .8, .55).normalize();
+  /* 모형 하나: 지도 위 (x, 0, y·KZ) 에 서고, uniforms 로 움직인다 */
+  function model(spec, size) {
+    const geo = geometry(spec); if (!geo) return null;
+    const vs = size / geo.userData.h;
+    const m = new THREE.ShaderMaterial({
+      vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
+      uniforms: {
+        warp: U.warp, K: U.K, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 },
+        light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
+      }
+    });
+    const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.userData.ob = .5; mesh.userData.keepGeo = true;
+    return mesh;
+  }
+  return { model, geometry };
+}

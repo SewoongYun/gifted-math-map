@@ -17,14 +17,23 @@
     }
     return 'url(' + c.toDataURL() + ')';
   };
-  const INK = '#2a1f2d', rs = document.documentElement.style;
-  rs.setProperty('--f-tome', nine(13, 2, o => o.edge ? INK : o.k <= 2 ? (o.corner && o.k === 1 ? '#f2bd45' : o.corner && o.k === 2 ? '#c98a2b' : o.tl ? (o.k === 1 ? '#9a5a6a' : '#7a4352') : (o.k === 1 ? '#6b3a48' : '#522b3a')) : o.k === 3 ? (o.tl ? '#f2bd45' : '#c98a2b') : o.k === 4 && o.top ? '#e3cf9c' : '#f3e3bb'));
-  rs.setProperty('--f-plate', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#9a6072' : o.y >= o.n - 3 ? '#3d2230' : '#5b3340'));
+  /* 숲속 책 느낌: 초록 가죽 표지 · 크림색 종이 · 호박색 단추 · 나무 · 산호색 닫기, 모서리에 잎 덩굴과 책갈피 끈 */
+  const INK = '#24180f', rs = document.documentElement.style;
+  rs.setProperty('--f-tome', nine(13, 2, o => o.edge ? INK : o.k <= 2 ? (o.corner && o.k === 1 ? '#f0c257' : o.corner && o.k === 2 ? '#b8862c' : o.tl ? (o.k === 1 ? '#5d8538' : '#476b2c') : (o.k === 1 ? '#3d5c27' : '#2d461d')) : o.k === 3 ? (o.tl ? '#e9b949' : '#b8862c') : o.k === 4 && o.top ? '#e6d3a3' : '#f4e7c5'));
+  rs.setProperty('--f-plate', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#6f9440' : o.y >= o.n - 3 ? '#2c4520' : '#3f5d2a'));
   rs.setProperty('--f-paper', nine(9, 2, o => o.edge ? '#a8875a' : o.k === 1 && o.top ? '#fffaf0' : o.y >= o.n - 3 ? '#dcc590' : '#f6e8c4'));
-  rs.setProperty('--f-inset', nine(9, 1, o => o.edge ? '#b89a66' : o.k === 1 && o.top ? '#cdb680' : '#ead8a8'));
-  rs.setProperty('--f-gold', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#fff3b8' : o.y >= o.n - 3 ? '#c98a2b' : '#f2bd45'));
-  rs.setProperty('--f-wine', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#b87888' : o.y >= o.n - 3 ? '#522b3a' : '#7f4a5a'));
-  rs.setProperty('--f-teal', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#9fe0cc' : o.y >= o.n - 3 ? '#2b6b68' : '#3c9685'));
+  rs.setProperty('--f-inset', nine(9, 1, o => o.edge ? '#b89a66' : o.k === 1 && o.top ? '#cdb680' : '#ecdcae'));
+  rs.setProperty('--f-gold', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#ffd88a' : o.y >= o.n - 3 ? '#c9781f' : '#f2a33a'));
+  rs.setProperty('--f-wine', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#b47a48' : o.y >= o.n - 3 ? '#5a341c' : '#87532d'));
+  rs.setProperty('--f-teal', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#bfe07a' : o.y >= o.n - 3 ? '#4f7a22' : '#76a536'));
+  rs.setProperty('--f-coral', nine(9, 3, o => o.edge ? INK : o.k === 1 && o.top ? '#ffb39a' : o.y >= o.n - 3 ? '#b44a36' : '#e2674c'));
+  /* 작은 도트 그림: 잎 덩굴과 책갈피 끈 */
+  const dots = (rows, pal, flip) => { const S = 3, w = rows[0].length, c = PX.cv(w * S, rows.length * S), q = PX.ctx(c);
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (!pal[ch]) return; q.fillStyle = pal[ch]; q.fillRect((flip ? w - 1 - x : x) * S, y * S, S, S); })); return 'url(' + c.toDataURL() + ')'; };
+  const VINE = ['..........LL....', '.........LGGL...', '...LL....LGGd...', '..LGGL..b.Ld....', '..LGGd.b........', '...Ld.b.....LL..', '....bb.....LGGL.', '..bb..bbbbbLGGd.', '.b...........Ld.', 'b...............'];
+  const LEAF = { L: '#b5d64e', G: '#74a02c', d: '#4c7220', b: '#7a5530' };
+  rs.setProperty('--vine', dots(VINE, LEAF)); rs.setProperty('--vine2', dots(VINE, LEAF, true));
+  rs.setProperty('--ribbon', dots(['RRRRRRRRRRR', 'RhhhhhhhhR.', 'RRRRRRRRR..', 'RRRRRRRRR..', 'RRRRRRRRRR.', 'DDDDDDDDDDD'], { R: '#e2725e', h: '#f29a84', D: '#a9473a' }));
 
   const pic = (cv, k = 3, cls = 'pix') => { const c = PX.cv(cv.width, cv.height); PX.ctx(c).drawImage(cv, 0, 0); c.className = cls; c.style.width = cv.width * k + 'px'; c.style.height = cv.height * k + 'px'; return c; };
   const cover = (kind, k = 3) => { const cv = ART.A.cover(kind), c = pic(cv, k * (cv.k || 1), cv.smooth ? 'pix cover smooth' : 'pix cover'); return c; };
@@ -139,7 +148,7 @@
 
   /* ── 책 펼치기 ── */
   UI.book = (place, book) => {
-    const k = W.kinds[book.kind], id = place.id + ':' + place.books.indexOf(book), box = el('div', 'tome book'), L = el('div', 'page left'), R = el('div', 'page right');
+    const k = W.kinds[book.kind], id = place.id + ':' + place.books.indexOf(book), box = el('div', 'tome book'), L = el('div', 'page left'), R = el('div', 'page right'); box.appendChild(el('div', 'ribbons', '<i></i><i></i><i></i>'));
     const close = modal(box); box.append(xbtn(close), L, R); if (book.state === 'ready') UI.store?.set('seen', id, 1);
     L.append(cover(book.kind, 4)); L.appendChild(el('div', '', `<span class="chip k-${book.kind}">${esc(k.name)}</span><h2>${esc(book.title)}</h2><p>${esc(book.text)}</p>${book.from ? `<p class="from">${esc(book.from)}</p>` : ''}<p class="where-in">${esc(place.no)} · ${esc(place.name)}</p>`));
     const o = book.open;
@@ -171,7 +180,7 @@
 
   /* ── 분류표 ── */
   UI.atlas = ({ teacher, isOpen, here }) => {
-    const box = el('div', 'tome atlas'), close = modal(box, 'wide'); box.appendChild(xbtn(close));
+    const box = el('div', 'tome atlas'), close = modal(box, 'wide'); box.appendChild(el('div', 'ribbons', '<i></i><i></i>')); box.appendChild(xbtn(close));
     const books = W.places.flatMap(p => p.books.filter(b => teacher || b.kind !== 'guide')), cnt = s => books.filter(b => b.state === s).length;
     const head = el('header', '', `<p class="kicker">${esc(W.sub)}</p><h2>${esc(W.title)} 분류표</h2>
       <div class="sum"><span><b>${W.places.length}</b>건물</span><span><b>${books.length}</b>책</span><span class="s-ready"><b>${cnt('ready')}</b>펼친 책</span><span class="s-planned"><b>${cnt('planned')}</b>덮인 책</span><span class="s-empty"><b>${cnt('empty')}</b>빈 받침</span></div>`);
@@ -206,7 +215,7 @@
     return { per, visited: per.filter(x => x.visited).length, places: per.length, seen: sum('seen'), solved: sum('solved'), wrote: sum('notes') + per.filter(x => x.memo.trim()).length };
   };
   UI.record = ({ me, look, sheet, teacher }) => {
-    const box = el('div', 'tome atlas record'), close = modal(box, 'wide'); box.appendChild(xbtn(close));
+    const box = el('div', 'tome atlas record'), close = modal(box, 'wide'); box.appendChild(el('div', 'ribbons', '<i></i><i></i>')); box.appendChild(xbtn(close));
     const st = UI.progress(teacher), j = jobOf(look.job), S = window.SYNC;
     const head = el('header', 'rec-head'); head.append(face(sheet, 3), el('div', '', `<p class="kicker">탐험 기록</p><h2>${esc(me?.nick || j.name)}</h2><div class="sum"><span>${esc([me?.team, j.name + ' · ' + j.role].filter(Boolean).join(' · '))}</span></div>
       <div class="sum"><span class="s-ready"><b>${st.visited}</b>/ ${st.places} 건물</span><span><b>${st.seen}</b>펼친 책</span><span><b>${st.solved}</b>푼 자물쇠</span><span><b>${st.wrote}</b>쓴 글</span></div>`));

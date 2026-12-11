@@ -2,7 +2,7 @@
 @font-face { font-family: "Galmuri14s"; font-display: swap; size-adjust: 93.75%; src: url("https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri14.woff2") format("woff2"); }
 @font-face { font-family: "NeoDunggeunmo"; font-display: swap; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; src: url("https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@1.601/neodgm/neodgm.woff2") format("woff2"), url("https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@1.601/neodgm/neodgm.woff") format("woff"); }
 :root {
-  --ink: #2a1f2d; --wine: #5b3340; --wine2: #3d2230; --gold: #f2bd45; --goldD: #c98a2b; --goldL: #ffe9a0; --parch: #f3e3bb; --parch2: #ead8a8; --text: #4a2f36; --muted: #94765f; --teal: #3c9685; --red: #c9473f;
+  --ink: #24180f; --wine: #2f5424; --wine2: #22361a; --gold: #f2a33a; --goldD: #c9781f; --goldL: #ffe1a0; --parch: #f4e7c5; --parch2: #ecdcae; --text: #4a3020; --muted: #8a7050; --teal: #5f8f2a; --red: #c9473f;
   --px: "Galmuri11", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   --px14: "NeoDunggeunmo", "Galmuri14s", "Galmuri14", "Galmuri11", "Malgun Gothic", sans-serif;
   --ease: cubic-bezier(.2, .9, .3, 1.2);
@@ -34,8 +34,15 @@ body.inside .fx.dof.top, body.inside .fx.dof.far { display: none; }
 #loading.done { opacity: 0; pointer-events: none; }
 
 /* ── 틀 ── */
-.tome { border: 15px solid transparent; border-image: var(--f-tome) 15 fill / 15px stretch; filter: drop-shadow(0 6px 0 rgba(27, 20, 29, .35)) drop-shadow(0 18px 24px rgba(27, 20, 29, .35)); }
-.plate { border: 12px solid transparent; border-image: var(--f-plate) 12 fill / 12px stretch; color: #fff7e2; filter: drop-shadow(0 3px 0 rgba(27, 20, 29, .3)); }
+.tome { position: relative; border: 15px solid transparent; border-image: var(--f-tome) 15 fill / 15px stretch; filter: drop-shadow(0 6px 0 rgba(36, 24, 15, .35)) drop-shadow(0 18px 24px rgba(36, 24, 15, .35)); }
+/* 잎 덩굴: 왼쪽 위 · 오른쪽 아래 모서리에 걸친다 */
+.tome::before, .tome::after { content: ""; position: absolute; width: 112px; height: 70px; background: var(--vine) no-repeat 0 0 / 100% 100%; image-rendering: pixelated; pointer-events: none; z-index: 4; }
+.tome::before { left: -42px; top: -50px; }
+.tome::after { right: -42px; bottom: -50px; background-image: var(--vine2); transform: scaleY(-1); }
+/* 펼친 책·분류표에는 오른쪽에 책갈피 끈 */
+.book > .ribbons, .atlas > .ribbons { position: absolute; right: -40px; top: 60px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; z-index: -1; }
+.ribbons i { display: block; width: 44px; height: 24px; background: var(--ribbon) no-repeat 0 0 / 100% 100%; image-rendering: pixelated; }
+.plate { border: 12px solid transparent; border-image: var(--f-plate) 12 fill / 12px stretch; color: #fff7e2; filter: drop-shadow(0 3px 0 rgba(36, 24, 15, .3)); }
 .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 0 14px 3px; border: 12px solid transparent; border-image: var(--f-gold) 12 fill / 12px stretch; background: none; color: var(--ink); font: 16px/1 var(--px14); white-space: nowrap; text-decoration: none; transition: transform .12s var(--ease), filter .12s; }
 .btn.wine { border-image-source: var(--f-wine); color: #fff3dc; }
 .btn.teal { border-image-source: var(--f-teal); color: #f2fff8; }
@@ -50,7 +57,7 @@ body.inside .fx.dof.top, body.inside .fx.dof.far { display: none; }
 .chip.k-story { color: #8a4a2c; } .chip.k-lab { color: #2b7a56; } .chip.k-lock { color: #3f4660; } .chip.k-note { color: #2f5f8f; } .chip.k-guide { color: #8f3338; }
 .kicker { font: 12px/1.4 var(--px); color: var(--muted); letter-spacing: .02em; }
 .from { font: 12px/1.5 var(--px); color: var(--muted); }
-.x { position: absolute; top: -22px; right: -22px; width: 42px; height: 42px; padding: 0; border: 12px solid transparent; border-image: var(--f-wine) 12 fill / 12px stretch; background: none; z-index: 3; transition: transform .12s var(--ease); }
+.x { position: absolute; top: -22px; right: -22px; width: 42px; height: 42px; padding: 0; border: 12px solid transparent; border-image: var(--f-coral) 12 fill / 12px stretch; background: none; z-index: 3; transition: transform .12s var(--ease); }
 .x:hover { transform: rotate(90deg); }
 .x i { position: absolute; inset: -3px; background: linear-gradient(45deg, transparent 44%, #fff3dc 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, #fff3dc 44% 56%, transparent 56%); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
@@ -78,14 +85,14 @@ body.busy .hud { opacity: 0; }
 .where { padding: 0 4px; }
 
 /* ── 다가가면 뜨는 안내 ── */
-.prompt { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 20px)); padding: 2px 4px 2px 6px; border: 12px solid transparent; border-image: var(--f-paper) 9 fill / 12px stretch; filter: drop-shadow(0 4px 0 rgba(27, 20, 29, .3)) drop-shadow(0 10px 14px rgba(27, 20, 29, .3)); opacity: 0; transform: translate(-50%, 16px) scale(.96); pointer-events: none; transition: opacity .18s, transform .22s var(--ease); z-index: 21; }
+.prompt { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 20px)); padding: 2px 4px 2px 6px; border: 12px solid transparent; border-image: var(--f-paper) 9 fill / 12px stretch; filter: drop-shadow(0 4px 0 rgba(36, 24, 15, .3)) drop-shadow(0 10px 14px rgba(36, 24, 15, .3)); opacity: 0; transform: translate(-50%, 16px) scale(.96); pointer-events: none; transition: opacity .18s, transform .22s var(--ease); z-index: 21; }
 .prompt.in { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 body.busy .prompt, body.saying .prompt { opacity: 0; pointer-events: none; }
 .prompt .tx { min-width: 0; }
 .prompt small { display: block; font: 12px/1.3 var(--px); color: var(--muted); }
 .prompt b { display: block; line-height: 1.2; }
 .prompt p { font: 12px/1.4 var(--px); color: var(--text); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.say { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); width: min(620px, calc(100vw - 20px)); display: flex; align-items: center; gap: 12px; padding: 4px 8px; border: 12px solid transparent; border-image: var(--f-plate) 12 fill / 12px stretch; color: #fff7e2; filter: drop-shadow(0 4px 0 rgba(27, 20, 29, .3)) drop-shadow(0 10px 14px rgba(27, 20, 29, .3)); opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity .18s, transform .22s var(--ease); z-index: 22; cursor: pointer; }
+.say { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); width: min(620px, calc(100vw - 20px)); display: flex; align-items: center; gap: 12px; padding: 4px 8px; border: 12px solid transparent; border-image: var(--f-plate) 12 fill / 12px stretch; color: #fff7e2; filter: drop-shadow(0 4px 0 rgba(36, 24, 15, .3)) drop-shadow(0 10px 14px rgba(36, 24, 15, .3)); opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity .18s, transform .22s var(--ease); z-index: 22; cursor: pointer; }
 .say.in { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .say b { color: var(--goldL); }
 .say p { line-height: 1.45; word-break: keep-all; }
@@ -106,7 +113,7 @@ body.touch .prompt, body.touch .say { bottom: max(160px, calc(env(safe-area-inse
 body.touch .prompt kbd, body.touch .keys { display: none; }
 
 /* ── 첫 화면 · 직업 고르기 ── */
-.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: radial-gradient(ellipse at center, rgba(27, 20, 29, .18), rgba(27, 20, 29, .62)); z-index: 40; overflow: auto; animation: fadein .4s; }
+.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: radial-gradient(ellipse at center, rgba(36, 24, 15, .18), rgba(36, 24, 15, .62)); z-index: 40; overflow: auto; animation: fadein .4s; }
 @keyframes fadein { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.96); } }
 .title-card, .jobs-card { width: min(620px, 100%); padding: 14px 16px 18px; text-align: center; animation: pop .45s var(--ease); }
@@ -126,7 +133,7 @@ body.touch .prompt kbd, body.touch .keys { display: none; }
 .job small { font: 12px/1.45 var(--px); color: var(--text); opacity: .85; word-break: keep-all; margin-top: 4px; }
 
 /* ── 창 ── */
-.modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 30px 26px; background: rgba(27, 20, 29, .56); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 50; opacity: 0; transition: opacity .18s; touch-action: auto; }
+.modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 30px 26px; background: rgba(36, 24, 15, .56); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 50; opacity: 0; transition: opacity .18s; touch-action: auto; }
 .modal.in { opacity: 1; }
 .modal > * { transform: translateY(14px) scale(.97); transition: transform .28s var(--ease); max-height: 100%; }
 .modal.in > * { transform: none; }
@@ -245,7 +252,7 @@ body.busy .mark { opacity: 0; }
 .tag.lit small::before { content: "★ "; color: var(--gold); }
 
 /* 섬에 들어설 때 뜨는 이름 */
-.banner { position: fixed; left: 50%; top: 24%; display: flex; flex-direction: column; align-items: center; padding: 2px 26px 6px; border: 12px solid transparent; border-image: var(--f-plate) 12 fill / 12px stretch; color: #fff7e2; text-shadow: 0 2px 0 var(--ink); opacity: 0; transform: translate(-50%, 12px) scale(.94); transition: opacity .45s, transform .5s var(--ease); pointer-events: none; z-index: 30; filter: drop-shadow(0 6px 0 rgba(27, 20, 29, .3)); }
+.banner { position: fixed; left: 50%; top: 24%; display: flex; flex-direction: column; align-items: center; padding: 2px 26px 6px; border: 12px solid transparent; border-image: var(--f-plate) 12 fill / 12px stretch; color: #fff7e2; text-shadow: 0 2px 0 var(--ink); opacity: 0; transform: translate(-50%, 12px) scale(.94); transition: opacity .45s, transform .5s var(--ease); pointer-events: none; z-index: 30; filter: drop-shadow(0 6px 0 rgba(36, 24, 15, .3)); }
 .banner.in { opacity: 1; transform: translate(-50%, 0); }
 .banner b { font-size: 32px; line-height: 1.2; color: var(--goldL); }
 .banner small { font: 12px/1.6 var(--px); }

@@ -2,6 +2,7 @@
    도트 그림을 3D 공간에 세운다: 땅은 눕히고, 건물·나무·사람은 세우고, 카메라는 남쪽 하늘에서 비스듬히 내려다본다.
    지도 좌표 (x, y) → 공간 (x, 0, y·KZ). 세운 그림은 높이를 KY 배 늘려, 화면에서는 도트가 정사각으로 보인다. */
 import * as THREE from 'three';
+import { makeVox } from './voxel.js';
 
 const W = window.WORLD, UI = window.UI, MAP = window.MAP, ROOM = window.ROOM, SPR = window.SPR, ART = window.ART, PX = window.PX;
 const $ = s => document.querySelector(s), body = document.body;
@@ -35,6 +36,10 @@ const isOpen = p => !p.sealed && (openList === 'all' || openList.includes(p.id))
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true, powerPreference: 'high-performance' });
 const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 9000);
 const U = { warp: { value: new THREE.Vector3(768, 600, 0) }, time: { value: 0 }, K: { value: new THREE.Vector2(KY, KZ) }, sh: { value: new THREE.Vector2(MAP.SHX, MAP.SHZ) }, hazeCol: { value: v3('#dff1f4') }, haze: { value: .3 }, camD: { value: 600 }, zero: { value: 0 }, face: { value: new THREE.Vector2(1, 0) } };
+
+/* 사람은 작은 큐브로 쌓은 입체 모형(voxel.js). 그림 파일이 없으면 예전처럼 세운 그림 */
+const VOX = window.ASSETS?.IMG ? makeVox(THREE, U, { IMG: window.ASSETS.IMG, recolor: window.ASSETS.recolor, KZ }) : null;
+const HEADING = { d: 0, u: Math.PI, r: Math.PI / 2, l: -Math.PI / 2 };
 
 const VS = `
 uniform vec4 box; uniform float time; uniform float sway; uniform vec2 K; uniform vec2 sh; uniform vec2 face; uniform vec3 warp; uniform float wall;
@@ -147,6 +152,8 @@ function sheetTex(sheet) {
 function actor(scene, sheet, x, y, o = {}) {
   const m = mat(sheetTex(sheet), o); m.uniforms.box.value.set(-CW / 2 * SK, (SPR.FOOT + 1 - CH) * SK, CW * SK, CH * SK); m.uniforms.rect.value.set(0, 0, CW, CH);
   const mesh = quad(scene, m, x, y, y), sh = shadowOf(scene, mesh, { haze: o.haze, a: .3 });
+  const voxel = s => { const v = s.vox && VOX?.model(s.vox, s.vox.size); if (!v) return null; if (o.haze === false) v.material.uniforms.haze = U.zero; scene.add(v); return v; };
+  let vx = voxel(sheet); mesh.visible = !vx;
   const a = {
     mesh, sh, x, y, dir: 'd', walk: 0, blinkT: 2 + Math.random() * 3,
     /* 몸을 돌릴 때(왼쪽 ↔ 다른 쪽) 종이 인형처럼 납작해졌다가 반대로 펴진다 */
@@ -159,9 +166,20 @@ function actor(scene, sheet, x, y, o = {}) {
       a.shown = show;
       m.uniforms.rect.value.set(blink ? BL[show] * CW : f * CW, blink ? CH * 4 : ROW[show] * CH, CW, CH);
       m.uniforms.box.value.set(-CW / 2 * SK * sx, (SPR.FOOT + 1 - CH) * SK, CW * SK * sx, CH * SK);
+      if (vx) a.move3d(dir, f, now);
     },
-    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); },
-    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; },
+    /* 입체 모형: 바라볼 쪽(aim, 지도 방향)으로 천천히 돌고, 걸으면 다리를 앞뒤로 흔든다 */
+    move3d(dir, f, now) {
+      const u = vx.material.uniforms, dt = Math.min(.1, now - (a.tv || now)), want = a.aim ?? (U.warp.value.z + HEADING[dir]);
+      a.tv = now; if (a.head === undefined) a.head = want;
+      a.head += (((want - a.head) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * ease(dt, 11);
+      if (f) a.stepT = now; a.amp = (a.amp || 0) + ((now - (a.stepT || 0) < .2 ? 1 : 0) - (a.amp || 0)) * ease(dt, 9);
+      const ph = a.walk * Math.PI / 2, sw = .62 * a.amp * Math.sin(ph), L = vx.geometry.userData.legLen;
+      u.head.value = a.head; u.swing.value = sw; u.drop.value = L * (1 - Math.cos(sw));
+      u.lean.value = .1 * a.amp; u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - a.amp);
+    },
+    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; } },
+    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); } vx = voxel(s); mesh.visible = !vx; a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
     idle(dt, dir) { a.blinkT -= dt; if (a.blinkT < -.13) a.blinkT = 2 + Math.random() * 3.5; a.pose(dir, 0, a.blinkT < 0); }
   };
   return a;
@@ -280,7 +298,7 @@ function buildRoom(p, keepPos) {
 }
 function dropRoom() {
   if (!room) return; const r = room; room = null;
-  r.scene.traverse(o => { if (o.material) { const u = o.material.uniforms; if (u.map && ![GLOW.tex, SHAFT.tex, WHITE.tex].includes(u.map.value)) u.map.value.dispose(); o.material.dispose(); } if (o.geometry && o.geometry !== QUAD) o.geometry.dispose(); });
+  r.scene.traverse(o => { if (o.material) { const u = o.material.uniforms; if (u.map && ![GLOW.tex, SHAFT.tex, WHITE.tex].includes(u.map.value)) u.map.value.dispose(); o.material.dispose(); } if (o.geometry && o.geometry !== QUAD && !o.userData.keepGeo) o.geometry.dispose(); });
   for (const s of r.slots) s.tag.remove(); r.keeper?.tag.remove();
 }
 const canIn = (x, y) => { const R = room.R; if (x < 9 || x > R.W - 9 || y < 15 || y > R.D - 2) return false; if (room.slots.some(s => Math.abs(x - s.x) < 11 && y > s.z - 7 && y < s.z + 4)) return false; const k = room.keeper; return !(k && Math.hypot(x - k.x, (y - k.y) * 1.5) < 10); };
@@ -310,7 +328,7 @@ function step(P, dt, can) {
   if (moving) {
     const A = axes(), mx = dx * A.r[0] + dy * A.u[0], my = dx * A.r[1] + dy * A.u[1], sp = 88 * dt, nx = P.x + mx * sp, ny = P.y + my * sp; let moved = false;
     if (can(nx, P.y)) { P.x = nx; moved = true; } if (can(P.x, ny)) { P.y = ny; moved = true; }
-    P.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u'); P.walk += dt * 8.5; P.pose(P.dir, (Math.floor(P.walk) + 1) % 4, false); P.moved = moved; P.vx = mx; P.vy = my;
+    P.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u'); P.walk += dt * 8.5; P.aim = Math.atan2(mx, my); P.pose(P.dir, (Math.floor(P.walk) + 1) % 4, false); P.moved = moved; P.vx = mx; P.vy = my;
   } else { P.walk = 0; P.moved = false; P.vx = P.vy = 0; P.idle(dt, P.dir); }
   P.sync(); return moving;
 }
@@ -325,12 +343,12 @@ async function enter(p) {
 async function leave() {
   if (!room || lock) return; lock = true; keys.clear(); const p = room.place; await UI.fade(true);
   if (!save.memo?.[p.id] && !save.told) { save.told = 1; persist(); setTimeout(() => UI.toast('위쪽 「기록」에서 소감을 남길 수 있어요'), 700); }
-  dropRoom(); body.classList.remove('inside'); player.x = p.x; player.y = p.y + 7; player.dir = 'd'; player.pose('d', 0); player.sync(); cam.x = player.x; cam.y = player.y; cam.zoom = zoomOut(); cam.yaw = cam.user;
+  dropRoom(); body.classList.remove('inside'); player.x = p.x; player.y = p.y + 7; player.dir = 'd'; player.aim = undefined; player.pose('d', 0); player.sync(); cam.x = player.x; cam.y = player.y; cam.zoom = zoomOut(); cam.yaw = cam.user;
   await UI.fade(false); lock = false;
 }
 async function travel(x, y) {
   lock = true; keys.clear(); await UI.fade(true); if (room) { dropRoom(); body.classList.remove('inside'); }
-  [player.x, player.y] = safeSpot(x, y); player.dir = 'd'; player.pose('d', 0); player.sync(); cam.x = player.x; cam.y = player.y; cam.zoom = zoomOut();
+  [player.x, player.y] = safeSpot(x, y); player.dir = 'd'; player.aim = undefined; player.pose('d', 0); player.sync(); cam.x = player.x; cam.y = player.y; cam.zoom = zoomOut();
   await UI.fade(false); lock = false;
 }
 
@@ -401,7 +419,7 @@ function frameOut(dt, t) {
   /* 주민 · 이름표 · 다가간 것 */
   let best = null, bd = 1e9;
   for (const f of folk) {
-    const d = Math.hypot(P.x - f.x, P.y - f.y); f.idle(dt, faceTo(f, P)); putTag(f.tag, f.x, HEAD, f.y, playing && d < 70);
+    const d = Math.hypot(P.x - f.x, P.y - f.y); f.aim = playing && d < 44 ? Math.atan2(P.x - f.x, P.y - f.y) : 0; f.idle(dt, faceTo(f, P)); putTag(f.tag, f.x, HEAD, f.y, playing && d < 70);
     if (d < 24 && d < bd) { bd = d; best = { key: 'f' + f.info.name, x: f.x, h: HEAD + 8, y: f.y, prompt: { kicker: '섬 사람', title: f.info.name, btn: '말 걸기' }, go: () => say(f.info.name, f.info.line, SPR.sheet(SPR.npc(f.info))) }; }
   }
   let near = null, nd = 1e9;
@@ -439,7 +457,7 @@ function frameIn(dt, t) {
     if (d < 19 && d < bd) { bd = d; const st = s.book.state; best = { key: 'b' + s.x + s.z, x: s.x, h: 40, y: s.z, prompt: { kicker: `${W.kinds[s.book.kind].name} · ${st === 'ready' ? '펼친 책' : st === 'planned' ? '덮인 책' : '빈 받침'}`, title: s.book.title, btn: st === 'ready' ? '펼치기' : '살펴보기' }, go: () => { keys.clear(); UI.book(r.place, s.book); } }; }
   }
   const k = r.keeper;
-  if (k) { const d = Math.hypot(P.x - k.x, P.y - k.y); k.idle(dt, faceTo(k, P)); putTag(k.tag, k.x, HEAD, k.y, true); if (d < 26 && d < bd + 4) best = { key: 'k', x: k.x, h: HEAD + 8, y: k.y, prompt: { kicker: '이곳을 지키는 사람', title: r.place.keeper.name, btn: '말 걸기' }, go: () => say(r.place.keeper.name, r.place.keeper.line, SPR.sheet(SPR.npc({ ...(KEEPER[r.place.id] || {}), name: r.place.keeper.name }))) }; }
+  if (k) { const d = Math.hypot(P.x - k.x, P.y - k.y); k.aim = d < 44 ? Math.atan2(P.x - k.x, P.y - k.y) : 0; k.idle(dt, faceTo(k, P)); putTag(k.tag, k.x, HEAD, k.y, true); if (d < 26 && d < bd + 4) best = { key: 'k', x: k.x, h: HEAD + 8, y: k.y, prompt: { kicker: '이곳을 지키는 사람', title: r.place.keeper.name, btn: '말 걸기' }, go: () => say(r.place.keeper.name, r.place.keeper.line, SPR.sheet(SPR.npc({ ...(KEEPER[r.place.id] || {}), name: r.place.keeper.name }))) }; }
   if (!best && P.y > R.D - 16 && Math.abs(P.x - R.W / 2) < 20) best = { key: 'x', x: R.W / 2, h: 8, y: R.D - 2, prompt: { kicker: r.place.name, title: '밖으로 나가기', btn: '나가기' }, go: leave };
   setTarget(best);
   sortScene(r.scene); renderer.render(r.scene, camera);
