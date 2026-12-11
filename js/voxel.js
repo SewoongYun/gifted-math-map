@@ -6,7 +6,7 @@
    - 지도 무대의 bend(시점 돌리기)와 KY·KZ 늘리기를 그대로 따른다: 큐브 하나가 화면에서 정육면체로 보인다. */
 export function makeVox(THREE, U, opt) {
   const { IMG, recolor, KZ } = opt;
-  const HIP = .78, MAXD = 13, FRONT = .25, DZ = .6;   /* DZ: 깊이를 화면에서 줄여 보이게(위에서 내려다볼 때 머리가 길쭉해지지 않게) */
+  const HIP = .78, MAXD = 13, DZ = .9, TILT = .8;   /* TILT: 카메라 쪽 깊이만큼 높이를 보정해, 위에서 볼 때 뒤통수가 머리 위로 솟아 보이지 않게 */   /* DZ: 깊이를 화면에서 줄여 보이게(위에서 내려다볼 때 머리가 길쭉해지지 않게) */
 
   /* ── 그림 → 칸(색·채움) ── */
   function gridOf(spec) {
@@ -72,7 +72,18 @@ export function makeVox(THREE, U, opt) {
       const L = pick(a - 1, -1), R = pick(b + 1, 1);
       for (let x = a; x <= b; x++) { const s = (x - a) / Math.max(1, b - a), k = s < .5 ? (L >= 0 ? L : R) : (R >= 0 ? R : L); if (k < 0) continue; const t = y * w + x; back[t * 3] = col[k * 3]; back[t * 3 + 1] = col[k * 3 + 1]; back[t * 3 + 2] = col[k * 3 + 2]; }
     }
-    return back;
+    /* 얼굴 아래 몇 줄(수염·턱)도 뒤에서는 뒷머리: 얼굴 맨 아랫줄 아래 4줄까지, 얼굴 폭 안쪽을 바로 윗줄 뒷색으로 잇는다 */
+    let fb = -1, fa = w, fz2 = -1; for (let y = 0; y < top; y++) for (let x = 0; x < w; x++) if (lab[y * w + x] === best) { fb = Math.max(fb, y); fa = Math.min(fa, x); fz2 = Math.max(fz2, x); }
+    for (let y = fb + 1; y <= Math.min(h - 1, fb + 10); y++) for (let x = fa; x <= fz2; x++) { const k = y * w + x, u = (y - 1) * w + x; if (!on[k] || !on[u]) continue; const [hh, s2, l] = hsl(k); if (hh > 20 && hh < 55 && s2 > .35 && l > .35) for (let i = 0; i < 3; i++) back[k * 3 + i] = back[u * 3 + i]; }
+    return smooth(back, w, h, on);
+  }
+  /* 이웃 3×3 에서 가장 많은 색으로: 작은 무늬를 지워 뒷모습을 깔끔하게 */
+  function smooth(c, w, h, on) {
+    const out = c.slice();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!on[k]) continue; const bin = new Map();
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (!on[j]) continue; const q = (c[j * 3] >> 5) * 64 + (c[j * 3 + 1] >> 5) * 8 + (c[j * 3 + 2] >> 5), b = bin.get(q); if (b) b.push(j); else bin.set(q, [j]); }
+      const best = [...bin.values()].sort((p, q) => q.length - p.length)[0]; if (best.length >= 4 && !best.includes(k)) { const j = best[0]; out[k * 3] = c[j * 3]; out[k * 3 + 1] = c[j * 3 + 1]; out[k * 3 + 2] = c[j * 3 + 2]; } }
+    return out;
   }
 
   /* ── 칸 → 큐브 겉면만 모은 모양 ── */
@@ -83,16 +94,23 @@ export function makeVox(THREE, U, opt) {
     const g = gridOf(spec); if (!g) return null;
     const { w, h, col, on } = g, D = distOf(g), side = sideOf(g, D), back = backOf(g, side);
     /* 두께: 가장자리에서 안쪽일수록 두껍게(둥근 몸), 이웃과 고르게 섞어 울퉁불퉁하지 않게 */
-    const raw = D.map((v, k) => on[k] ? Math.min(MAXD, 2 + v) : 0), half = new Uint8Array(w * h);
+    /* 부위마다 반지름(가까운 곳의 가장 큰 안쪽 거리)을 잡고, 그 반지름의 둥근 단면처럼 가장자리로 갈수록 얇게 */
+    const RL = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!on[k]) continue; let m = 0;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; m = Math.max(m, D[yy * w + xx]); } RL[k] = m; }
+    const raw = D.map((v, k) => { if (!on[k]) return 0; const R = Math.max(1, Math.min(MAXD, RL[k] + .5)), t = Math.min(1, v / R); return Math.max(1, R * Math.sqrt(1 - (1 - t) * (1 - t))); }), half = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!on[k]) continue; let s = 0, n = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (on[j]) { s += raw[j]; n++; } }
       half[k] = Math.max(1, Math.round(Math.min(raw[k] + .5, s / n))); }
     /* 다리: 아래 22% 를 무게중심에서 가른다 */
     const hip = Math.round(h * HIP); let sx = 0, n = 0; for (let y = hip; y < h; y++) for (let x = 0; x < w; x++) if (on[y * w + x]) { sx += x; n++; }
-    const cx = n ? sx / n : w / 2, part = (x, y) => y < hip ? 0 : x < cx ? 1 : 2;
+    const cx = n ? sx / n : w / 2;
+    /* 두 다리 사이가 비어 있는 줄이 넉넉하면 다리, 아니면 긴 옷(치마·로브)이라 다리를 나누지 않는다 */
+    let gap = 0; for (let y = hip; y < h; y++) { for (let x = Math.round(cx) - 3; x <= Math.round(cx) + 3; x++) if (x >= 0 && x < w && !on[y * w + x]) { gap++; break; } }
+    const legs = gap >= (h - hip) * .35, part = (x, y) => !legs || y < hip ? 0 : x < cx ? 1 : 2;
     /* 앞면은 거의 평평하게(앞에서 보면 그림 그대로), 두께는 뒤로 쌓는다. 몸 한가운데가 z=0 에 오게 민다 */
     const fz = new Int16Array(w * h); let mid = 0, cnt = 0;
-    for (let k = 0; k < w * h; k++) if (on[k]) { fz[k] = Math.round(half[k] * FRONT); mid += fz[k] - half[k]; cnt++; }
+    for (let k = 0; k < w * h; k++) if (on[k]) { fz[k] = 0; mid -= half[k]; cnt++; }
     const shift = Math.round(mid / Math.max(1, cnt)); for (let k = 0; k < w * h; k++) fz[k] -= shift;
     const fill = (x, y, z) => { if (x < 0 || y < 0 || x >= w || y >= h) return false; const k = y * w + x; return on[k] && z < fz[k] && z >= fz[k] - 2 * half[k]; };
     const P = [], N = [], C = [], Q = [], A = [], I = [];
@@ -126,12 +144,12 @@ export function makeVox(THREE, U, opt) {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(Q, 2));
     geo.setAttribute('part', new THREE.Float32BufferAttribute(A, 1));
     geo.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
-    geo.userData = { keep: true, hip: h - hip, h, w, legLen: h - hip };
+    geo.userData = { keep: true, hip: h - hip, h, w, legLen: h - hip, legs };
     cache.set(key, geo); return geo;
   }
 
   const VS = `
-uniform vec3 warp; uniform vec2 K; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean;
+uniform vec3 warp; uniform vec2 K; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
 attribute vec3 color; attribute float part;
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
 vec3 bend(vec3 w) {
@@ -145,14 +163,17 @@ void main() {
   if (part > .5) {   /* 다리: 엉덩이 축으로 앞뒤로 */
     float a = part < 1.5 ? swing : -swing;
     vec2 yz = rot(vec2(p.y - hip, p.z), a); p.y = hip + yz.x; p.z = yz.y; n.yz = rot(n.yz, a);
+    p.y += part < 1.5 ? lift.x : lift.y;   /* 앞으로 나가는 발은 살짝 든다 */
   } else { p.y = hip + (p.y - hip) * breathe; }
-  p.y -= drop;
+  p.y += bob - drop;
+  p.xy = rot(p.xy, roll); n.xy = rot(n.xy, roll);   /* 디딘 발 쪽으로 몸이 살짝 기운다 */
   vec2 lz = rot(vec2(p.y, p.z), -lean); p.y = lz.x; p.z = lz.y; n.yz = rot(n.yz, -lean);   /* 걸을 때 살짝 앞으로 */
   p *= vs;
   vec2 f = vec2(sin(head), cos(head)), r = vec2(cos(head), -sin(head));
   vec2 off = p.x * r + p.z * f;
   vec3 a0 = modelMatrix[3].xyz;
-  vec3 w = bend(vec3(a0.x + off.x, p.y * K.x, a0.z + off.y * K.y));
+  float dc = dot(off, vec2(sin(warp.z), cos(warp.z)));   /* 카메라 쪽으로 얼마나 나와 있나 */
+  vec3 w = bend(vec3(a0.x + off.x, (p.y + ${TILT.toFixed(2)} * dc) * K.x, a0.z + off.y * K.y));
   vN = vec3(n.x * r.x + n.z * f.x, n.y, n.x * r.y + n.z * f.y);
   vCol = color; vQ = uv;
   vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv;
@@ -163,12 +184,9 @@ uniform vec3 light; uniform float haze; uniform vec3 hazeCol; uniform float camD
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
 void main() {
   vec3 n = normalize(vN);
-  float sh = .64 + .46 * max(dot(n, light), 0.) + .1 * max(n.y, 0.);
+  float sh = .78 + .4 * max(dot(n, light), 0.) + .06 * max(n.y, 0.);   /* 앞면은 그림 색 그대로 */
   /* 큐브 가장자리 줄: 큐브가 화면에서 충분히 클 때만 살짝 */
-  vec2 fw = fwidth(vQ), e = min(vQ, 1. - vQ) / max(fw, vec2(1e-4));
-  float big = 1. - smoothstep(.12, .3, max(fw.x, fw.y));
-  float edge = mix(1., .86, big * (1. - smoothstep(.4, 1.4, min(e.x, e.y))));
-  vec3 c = vCol * sh * edge * tint.rgb;
+  vec3 c = vCol * sh * tint.rgb;
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = vec4(c, tint.a);
 }`;
@@ -181,7 +199,7 @@ void main() {
     const m = new THREE.ShaderMaterial({
       vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       uniforms: {
-        warp: U.warp, K: U.K, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 },
+        warp: U.warp, K: U.K, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
         light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
       }
     });

@@ -154,6 +154,9 @@ function actor(scene, sheet, x, y, o = {}) {
   const mesh = quad(scene, m, x, y, y), sh = shadowOf(scene, mesh, { haze: o.haze, a: .3 });
   const voxel = s => { const v = s.vox && VOX?.model(s.vox, s.vox.size); if (!v) return null; if (o.haze === false) v.material.uniforms.haze = U.zero; scene.add(v); return v; };
   let vx = voxel(sheet); mesh.visible = !vx;
+  /* 입체 모형은 발밑에 둥근 그림자(앞모습 그림자는 몸을 돌리면 어색해서) */
+  const blob = mat(GLOW, { lay: true, sh: [0, 1], haze: o.haze }); blob.uniforms.box.value.set(-8, -3.6, 16, 7.2); blob.uniforms.solid.value.set(...SHADE, 1); blob.uniforms.tint.value.w = .5;
+  const bq = quad(scene, blob, x, y, -5000); bq.visible = !!vx; sh.visible = !vx;
   const a = {
     mesh, sh, x, y, dir: 'd', walk: 0, blinkT: 2 + Math.random() * 3,
     /* 몸을 돌릴 때(왼쪽 ↔ 다른 쪽) 종이 인형처럼 납작해졌다가 반대로 펴진다 */
@@ -170,16 +173,26 @@ function actor(scene, sheet, x, y, o = {}) {
     },
     /* 입체 모형: 바라볼 쪽(aim, 지도 방향)으로 천천히 돌고, 걸으면 다리를 앞뒤로 흔든다 */
     move3d(dir, f, now) {
-      const u = vx.material.uniforms, dt = Math.min(.1, now - (a.tv || now)), want = a.aim ?? (U.warp.value.z + HEADING[dir]);
+      const u = vx.material.uniforms, G = vx.geometry.userData, dt = Math.min(.1, now - (a.tv || now)), want = a.aim ?? (U.warp.value.z + HEADING[dir]);
       a.tv = now; if (a.head === undefined) a.head = want;
-      a.head += (((want - a.head) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * ease(dt, 11);
-      if (f) a.stepT = now; a.amp = (a.amp || 0) + ((now - (a.stepT || 0) < .2 ? 1 : 0) - (a.amp || 0)) * ease(dt, 9);
-      const ph = a.walk * Math.PI / 2, sw = .62 * a.amp * Math.sin(ph), L = vx.geometry.userData.legLen;
-      u.head.value = a.head; u.swing.value = sw; u.drop.value = L * (1 - Math.cos(sw));
-      u.lean.value = .1 * a.amp; u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - a.amp);
+      /* 도는 쪽은 가까운 쪽으로, 처음엔 빠르게 끝은 부드럽게(초당 최대 8 라디안) */
+      const d = ((want - a.head) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, stepA = d * ease(dt, 10);
+      a.head += Math.sign(stepA) * Math.min(Math.abs(stepA), 8 * dt);
+      if (f) a.stepT = now; a.amp = (a.amp || 0) + ((now - (a.stepT || 0) < .2 ? 1 : 0) - (a.amp || 0)) * ease(dt, 8);
+      const ph = a.walk * Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph), A = a.amp;
+      if (G.legs) {
+        const sw = .42 * A * sn;
+        u.swing.value = sw; u.drop.value = G.legLen * (1 - Math.cos(sw));
+        u.lift.value.set(1.8 * A * Math.max(0, -cs), 1.8 * A * Math.max(0, cs));   /* 앞으로 나가는 발을 든다 */
+        u.bob.value = .9 * A * Math.abs(cs);                                        /* 두 발이 모일 때 몸이 올라간다 */
+      } else {   /* 긴 옷: 다리 대신 통통 뛰듯이 */
+        u.swing.value = 0; u.drop.value = 0; u.lift.value.set(0, 0); u.bob.value = 1.3 * A * Math.abs(cs);
+      }
+      u.roll.value = .06 * A * sn; u.lean.value = .08 * A;
+      u.head.value = a.head; u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - A);
     },
-    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; } },
-    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); } vx = voxel(s); mesh.visible = !vx; a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
+    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); bq.position.copy(mesh.position); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; } },
+    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); } vx = voxel(s); mesh.visible = !vx; bq.visible = !!vx; sh.visible = !vx; a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
     idle(dt, dir) { a.blinkT -= dt; if (a.blinkT < -.13) a.blinkT = 2 + Math.random() * 3.5; a.pose(dir, 0, a.blinkT < 0); }
   };
   return a;
@@ -419,7 +432,7 @@ function frameOut(dt, t) {
   /* 주민 · 이름표 · 다가간 것 */
   let best = null, bd = 1e9;
   for (const f of folk) {
-    const d = Math.hypot(P.x - f.x, P.y - f.y); f.aim = playing && d < 44 ? Math.atan2(P.x - f.x, P.y - f.y) : 0; f.idle(dt, faceTo(f, P)); putTag(f.tag, f.x, HEAD, f.y, playing && d < 70);
+    const d = Math.hypot(P.x - f.x, P.y - f.y); f.aim = playing && d < 70 ? Math.atan2(P.x - f.x, P.y - f.y) : 0; f.idle(dt, faceTo(f, P)); putTag(f.tag, f.x, HEAD, f.y, playing && d < 70);
     if (d < 24 && d < bd) { bd = d; best = { key: 'f' + f.info.name, x: f.x, h: HEAD + 8, y: f.y, prompt: { kicker: '섬 사람', title: f.info.name, btn: '말 걸기' }, go: () => say(f.info.name, f.info.line, SPR.sheet(SPR.npc(f.info))) }; }
   }
   let near = null, nd = 1e9;
