@@ -3,6 +3,7 @@
    지도 좌표 (x, y) → 공간 (x, 0, y·KZ). 세운 그림은 높이를 KY 배 늘려, 화면에서는 도트가 정사각으로 보인다. */
 import * as THREE from 'three';
 import { makeVox } from './voxel.js';
+import { paintPortraits } from './critters.js';
 
 const W = window.WORLD, UI = window.UI, MAP = window.MAP, ROOM = window.ROOM, SPR = window.SPR, ART = window.ART, PX = window.PX;
 const $ = s => document.querySelector(s), body = document.body;
@@ -511,6 +512,7 @@ UI.on.setting = (k, v) => {
 body.classList.toggle('lite', !!save.lite); resize();
 (window.ASSETS?.ready || Promise.resolve()).then(() => requestAnimationFrame(() => setTimeout(() => {
   try {
+    if (window.ASSETS?.IMG) try { paintPortraits(window.ASSETS.IMG); } catch (e) { console.warn('초상 그림', e); }   /* 직업 고르기·초상도 동물로 */
     buildWorld(); placeCam(); requestAnimationFrame(tick);
     $('#loading').classList.add('done'); UI.fade(false); UI.showTitle(save.look ? { look: save.look, me: save.me } : null);
     window.GAME = { world, cam, get player() { return room ? room.player : player; }, get room() { return room; }, travel, enter, leave, renderer, save: () => save };

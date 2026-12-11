@@ -5,6 +5,7 @@
    - 다리(아래 22%)는 엉덩이를 축으로 앞뒤로 흔들고, 몸은 바라보는 쪽으로 천천히 돈다.
    - 지도 무대의 bend(시점 돌리기)와 KY·KZ 늘리기를 그대로 따른다: 큐브 하나가 화면에서 정육면체로 보인다. */
 import { makeChibi } from './chibi.js';
+import { critterGeometry } from './critters.js';
 export function makeVox(THREE, U, opt) {
   const CHIBI = makeChibi(THREE);
   const { IMG, recolor, KZ } = opt;
@@ -221,7 +222,7 @@ export function makeVox(THREE, U, opt) {
   }
 
   const VS = `
-uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
+uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float shz; uniform float hipz; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
 attribute vec3 color; attribute float part; attribute float face;
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz;
 vec3 bend(vec3 w) {
@@ -234,11 +235,11 @@ void main() {
   vec3 p = position, n = normal; p.z *= dz;
   if (part > 2.5) {   /* 팔: 어깨 축으로, 같은 쪽 다리와 반대로 */
     float a = part < 3.5 ? -arm : arm;
-    vec2 yz = rot(vec2(p.y - shoulder, p.z), a); p.y = shoulder + yz.x; p.z = yz.y; n.yz = rot(n.yz, a);
+    vec2 yz = rot(vec2(p.y - shoulder, p.z - shz), a); p.y = shoulder + yz.x; p.z = shz + yz.y; n.yz = rot(n.yz, a);
     p.y = hip + (p.y - hip) * breathe;
   } else if (part > .5) {   /* 다리: 엉덩이 축으로 앞뒤로 */
     float a = part < 1.5 ? swing : -swing;
-    vec2 yz = rot(vec2(p.y - hip, p.z), a); p.y = hip + yz.x; p.z = yz.y; n.yz = rot(n.yz, a);
+    vec2 yz = rot(vec2(p.y - hip, p.z - hipz), a); p.y = hip + yz.x; p.z = hipz + yz.y; n.yz = rot(n.yz, a);
     p.y += part < 1.5 ? lift.x : lift.y;   /* 앞으로 나가는 발은 살짝 든다 */
   } else { p.y = hip + (p.y - hip) * breathe; }
   p.y += bob - drop;
@@ -291,12 +292,12 @@ void main() {
   const LIGHT = new THREE.Vector3(-.45, .8, .55).normalize();
   /* 모형 하나: 지도 위 (x, 0, y·KZ) 에 서고, uniforms 로 움직인다 */
   function model(spec, size) {
-    const geo = spec.cushion ? cushion(spec) : spec.chibi ? CHIBI.geometry(spec) : geometry(spec); if (!geo) return null; const ch = !!spec.chibi, cu = !!spec.cushion, M = geo.userData.maps;
+    const geo = spec.job || spec.critter ? critterGeometry(spec) : spec.cushion ? cushion(spec) : spec.chibi ? CHIBI.geometry(spec) : geometry(spec); if (!geo) return null; const ch = !!geo.userData.chibi, cu = !!spec.cushion, M = geo.userData.maps;
     const vs = size / geo.userData.h;
     const m = new THREE.ShaderMaterial({
       vertexShader: VS, fragmentShader: cu ? FS2 : FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       uniforms: {
-        warp: U.warp, K: U.K, dz: { value: ch || cu ? 1 : DZ }, tilt: { value: cu ? .6 : ch ? .3 : TILT }, map: { value: M?.front || null }, sideMap: { value: M?.side || null }, backMap: { value: M?.back || null }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
+        warp: U.warp, K: U.K, dz: { value: ch || cu ? 1 : DZ }, tilt: { value: cu ? .6 : ch ? .3 : TILT }, map: { value: M?.front || null }, sideMap: { value: M?.side || null }, backMap: { value: M?.back || null }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, shz: { value: geo.userData.shoulderZ || 0 }, hipz: { value: geo.userData.hipZ || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
         light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
       }
     });
