@@ -179,14 +179,15 @@ function actor(scene, sheet, x, y, o = {}) {
       const d = ((want - a.head) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, stepA = d * ease(dt, 10);
       a.head += Math.sign(stepA) * Math.min(Math.abs(stepA), 8 * dt);
       if (f) a.stepT = now; a.amp = (a.amp || 0) + ((now - (a.stepT || 0) < .2 ? 1 : 0) - (a.amp || 0)) * ease(dt, 8);
-      const ph = a.walk * Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph), A = a.amp;
+      const ph = a.walk * Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph), A = a.amp, Z = G.h / 46;   /* Z: 모형 크기에 맞춘 들썩임 */
+      u.arm.value = .5 * A * sn;
       if (G.legs) {
         const sw = .42 * A * sn;
         u.swing.value = sw; u.drop.value = G.legLen * (1 - Math.cos(sw));
-        u.lift.value.set(1.8 * A * Math.max(0, -cs), 1.8 * A * Math.max(0, cs));   /* 앞으로 나가는 발을 든다 */
-        u.bob.value = .9 * A * Math.abs(cs);                                        /* 두 발이 모일 때 몸이 올라간다 */
+        u.lift.value.set(1.8 * Z * A * Math.max(0, -cs), 1.8 * Z * A * Math.max(0, cs));   /* 앞으로 나가는 발을 든다 */
+        u.bob.value = .9 * Z * A * Math.abs(cs);                                        /* 두 발이 모일 때 몸이 올라간다 */
       } else {   /* 긴 옷: 다리 대신 통통 뛰듯이 */
-        u.swing.value = 0; u.drop.value = 0; u.lift.value.set(0, 0); u.bob.value = 1.3 * A * Math.abs(cs);
+        u.swing.value = 0; u.drop.value = 0; u.lift.value.set(0, 0); u.bob.value = 1.3 * Z * A * Math.abs(cs);
       }
       u.roll.value = .06 * A * sn; u.lean.value = .08 * A;
       u.head.value = a.head; u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - A);

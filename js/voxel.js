@@ -4,7 +4,9 @@
    - 앞쪽 절반은 그림 색, 뒤쪽 절반은 뒷모습 색(얼굴 자리는 옆 머리카락 색으로 덮는다).
    - 다리(아래 22%)는 엉덩이를 축으로 앞뒤로 흔들고, 몸은 바라보는 쪽으로 천천히 돈다.
    - 지도 무대의 bend(시점 돌리기)와 KY·KZ 늘리기를 그대로 따른다: 큐브 하나가 화면에서 정육면체로 보인다. */
+import { makeChibi } from './chibi.js';
 export function makeVox(THREE, U, opt) {
+  const CHIBI = makeChibi(THREE);
   const { IMG, recolor, KZ } = opt;
   const HIP = .78, MAXD = 13, DZ = .9, TILT = .8;   /* TILT: 카메라 쪽 깊이만큼 높이를 보정해, 위에서 볼 때 뒤통수가 머리 위로 솟아 보이지 않게 */   /* DZ: 깊이를 화면에서 줄여 보이게(위에서 내려다볼 때 머리가 길쭉해지지 않게) */
 
@@ -149,7 +151,7 @@ export function makeVox(THREE, U, opt) {
   }
 
   const VS = `
-uniform vec3 warp; uniform vec2 K; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
+uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
 attribute vec3 color; attribute float part;
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
 vec3 bend(vec3 w) {
@@ -159,8 +161,12 @@ vec3 bend(vec3 w) {
 }
 vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 void main() {
-  vec3 p = position, n = normal; p.z *= ${DZ.toFixed(2)};
-  if (part > .5) {   /* 다리: 엉덩이 축으로 앞뒤로 */
+  vec3 p = position, n = normal; p.z *= dz;
+  if (part > 2.5) {   /* 팔: 어깨 축으로, 같은 쪽 다리와 반대로 */
+    float a = part < 3.5 ? -arm : arm;
+    vec2 yz = rot(vec2(p.y - shoulder, p.z), a); p.y = shoulder + yz.x; p.z = yz.y; n.yz = rot(n.yz, a);
+    p.y = hip + (p.y - hip) * breathe;
+  } else if (part > .5) {   /* 다리: 엉덩이 축으로 앞뒤로 */
     float a = part < 1.5 ? swing : -swing;
     vec2 yz = rot(vec2(p.y - hip, p.z), a); p.y = hip + yz.x; p.z = yz.y; n.yz = rot(n.yz, a);
     p.y += part < 1.5 ? lift.x : lift.y;   /* 앞으로 나가는 발은 살짝 든다 */
@@ -173,18 +179,20 @@ void main() {
   vec2 off = p.x * r + p.z * f;
   vec3 a0 = modelMatrix[3].xyz;
   float dc = dot(off, vec2(sin(warp.z), cos(warp.z)));   /* 카메라 쪽으로 얼마나 나와 있나 */
-  vec3 w = bend(vec3(a0.x + off.x, (p.y + ${TILT.toFixed(2)} * dc) * K.x, a0.z + off.y * K.y));
+  vec3 w = bend(vec3(a0.x + off.x, (p.y + tilt * dc) * K.x, a0.z + off.y * K.y));
   vN = vec3(n.x * r.x + n.z * f.x, n.y, n.x * r.y + n.z * f.y);
   vCol = color; vQ = uv;
   vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv;
 }`;
   const FS = `
 precision highp float;
-uniform vec3 light; uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
+uniform vec3 light; uniform float toon; uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
 void main() {
   vec3 n = normalize(vN);
-  float sh = .78 + .4 * max(dot(n, light), 0.) + .06 * max(n.y, 0.);   /* 앞면은 그림 색 그대로 */
+  float l = max(dot(n, light), 0.);
+  float sh = .78 + .4 * l + .06 * max(n.y, 0.);   /* 앞면은 그림 색 그대로 */
+  sh = mix(sh, (l > .5 ? 1.1 : l > .12 ? .95 : .78) + .05 * max(n.y, 0.), toon);   /* 꼬마 인형: 빛을 세 단계로 또렷하게 */
   /* 큐브 가장자리 줄: 큐브가 화면에서 충분히 클 때만 살짝 */
   vec3 c = vCol * sh * tint.rgb;
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
@@ -194,12 +202,12 @@ void main() {
   const LIGHT = new THREE.Vector3(-.45, .8, .55).normalize();
   /* 모형 하나: 지도 위 (x, 0, y·KZ) 에 서고, uniforms 로 움직인다 */
   function model(spec, size) {
-    const geo = geometry(spec); if (!geo) return null;
+    const geo = spec.chibi ? CHIBI.geometry(spec) : geometry(spec); if (!geo) return null; const ch = !!spec.chibi;
     const vs = size / geo.userData.h;
     const m = new THREE.ShaderMaterial({
       vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       uniforms: {
-        warp: U.warp, K: U.K, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
+        warp: U.warp, K: U.K, dz: { value: ch ? 1 : DZ }, tilt: { value: ch ? .3 : TILT }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
         light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
       }
     });
