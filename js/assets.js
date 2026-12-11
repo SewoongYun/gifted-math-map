@@ -166,7 +166,7 @@
   /* 복셀 모형 재료: 직업은 x-* (도트 한 칸 = 큐브 한 개), 주민은 그림을 반으로 줄여 쓴다 */
   /* 3D 꼬마 인형 재료(chibi.js): 직업은 이름, 주민은 그림 번호(v0…v7)로 설계도를 고른다 */
   const voxOf = p => { const size = IMG[p[0]].height * SPR.K, id = p[0].startsWith('j-') ? p[0].slice(2) : p[0];
-    return { chibi: id, hue: p[1] || 0, flip: !!p[2], size }; };
+    return { cushion: true, img: p[0], down: 2, hue: p[1] || 0, flip: !!p[2], size }; };   /* 원래 그림을 매끈하게 부풀린 입체(voxel.js cushion) */
   const sheetOf = p => memo(p.join(','), () => Object.assign(oneSheet(IMG[p[0]], { hue: p[1] || 0, flip: !!p[2] }), { vox: voxOf(p) }));
   const S = { sheet: SPR.sheet, npc: SPR.npc, custom: SPR.custom, job: SPR.job, look: SPR.look };
   SPR.npc = o => { const spec = S.npc(o); spec.pic = FOLK[o.name] || ['v' + (Math.abs([...(o.name || '')].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7)) % 8), 120]; return spec; };

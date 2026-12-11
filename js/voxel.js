@@ -150,10 +150,80 @@ export function makeVox(THREE, U, opt) {
     cache.set(key, geo); return geo;
   }
 
+  /* ── 방석 모양: 그림을 매끈하게 부풀린다 ──
+     그림 칸 모서리마다 '가장자리에서 얼마나 안쪽인가'로 두께를 정하고, 앞면(+z)과 뒷면(−z)을
+     가장자리에서 맞붙인 닫힌 겉면을 만든다. 색은 꼭짓점이 아니라 그림(텍스처)에서 읽어서,
+     정면에서는 원래 그림과 점 하나까지 같다. */
+  const tcache = new Map();
+  function canvasOf(w, h, col, on) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'), im = q.createImageData(w, h);
+    /* 빈칸은 가까운 칸 색으로 두 번 넓혀 둔다(가장자리에 검은 테가 생기지 않게) */
+    let cc = col.slice(), oo = on.slice();
+    for (let pass = 0; pass < 3; pass++) { const nc = cc.slice(), no = oo.slice();
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (oo[k]) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (oo[j]) { for (let i = 0; i < 3; i++) nc[k * 3 + i] = cc[j * 3 + i]; no[k] = 1; break; } } }
+      cc = nc; oo = no; }
+    for (let k = 0; k < w * h; k++) im.data.set([cc[k * 3], cc[k * 3 + 1], cc[k * 3 + 2], 255], k * 4);
+    q.putImageData(im, 0, 0); const t = tex(c); t.magFilter = t.minFilter = THREE.LinearFilter; return t;   /* 옆·뒤는 부드럽게 */
+  }
+  const tex = c => { const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; return t; };
+  function frontTex(spec) {
+    const src = IMG[spec.img], c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const q = c.getContext('2d');
+    if (spec.flip) { q.translate(c.width, 0); q.scale(-1, 1); } q.drawImage(src, 0, 0);
+    if (spec.hue) recolor(c, spec.hue);
+    return tex(c);
+  }
+  function cushion(spec) {
+    const key = ['cu', spec.img, spec.down || 1, spec.hue || 0, spec.flip ? 1 : 0].join('|');
+    if (cache.has(key)) return cache.get(key);
+    const g = gridOf(spec); if (!g) return null;
+    const { w, h, on: on0 } = g, src = IMG[spec.img], f = spec.down || 1;
+    /* 모양 칸: f×f 묶음에 그림이 조금이라도 있으면 채움(실제 테두리는 그림의 투명도로 자른다) */
+    const a = src.getContext('2d').getImageData(0, 0, src.width, src.height).data, on = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let any = 0;
+      for (let yy = Math.floor(y * f); yy < Math.min(src.height, Math.floor((y + 1) * f)); yy++) for (let xx = Math.floor(x * f); xx < Math.min(src.width, Math.floor((x + 1) * f)); xx++) if (a[(yy * src.width + xx) * 4 + 3] > 40) any = 1;
+      if (any) on[y * w + (spec.flip ? w - 1 - x : x)] = 1; }
+    const G = { ...g, on }, D = distOf(G), side = sideOf(g, distOf(g)), back = backOf(g, side);
+    /* 두께: 부위마다 둥근 단면(머리·몸은 두툼, 칼날은 얇게)을 이웃과 고르게 */
+    const RL = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (!on[k]) continue; let m = 0;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; m = Math.max(m, D[yy * w + xx]); } RL[k] = m; }
+    let dep = D.map((v, k) => { if (!on[k]) return 0; const R = Math.max(1, Math.min(18, RL[k] + .5)), t = Math.min(1, v / R); return R * Math.sqrt(1 - (1 - t) * (1 - t)); });
+    for (let it = 0; it < 2; it++) dep = dep.map((v, k) => { if (!on[k]) return 0; const x = k % w, y = (k / w) | 0; let s = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (on[j]) { s += dep[j]; n++; } } return s / n; });
+    /* 다리 나누기(긴 옷이면 나누지 않음) */
+    const hip = Math.round(h * HIP); let sx = 0, n = 0; for (let y = hip; y < h; y++) for (let x = 0; x < w; x++) if (on[y * w + x]) { sx += x; n++; }
+    const cx = n ? sx / n : w / 2;
+    let gap = 0; for (let y = hip; y < h; y++) { for (let x = Math.round(cx) - 2; x <= Math.round(cx) + 2; x++) if (x >= 0 && x < w && !on[y * w + x]) { gap++; break; } }
+    const legs = gap >= (h - hip) * .35;
+    /* 모서리 점: 네 칸이 모두 차 있으면 네 칸 두께의 평균, 아니면 0 (앞·뒤 면이 맞붙는 테두리) */
+    const W1 = w + 1, cd = new Float32Array(W1 * (h + 1)), cell = (x, y) => x >= 0 && y >= 0 && x < w && y < h && on[y * w + x];
+    for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) {
+      if (cell(x - 1, y - 1) && cell(x, y - 1) && cell(x - 1, y) && cell(x, y)) cd[y * W1 + x] = (dep[(y - 1) * w + x - 1] + dep[(y - 1) * w + x] + dep[y * w + x - 1] + dep[y * w + x]) / 4; }
+    const P = [], Q = [], A = [], F = [], I = [], idx = [new Int32Array(W1 * (h + 1)).fill(-1), new Int32Array(W1 * (h + 1)).fill(-1)];
+    const vert = (x, y, s) => { const c = y * W1 + x; if (idx[s][c] >= 0) return idx[s][c];
+      const id = P.length / 3, z = cd[c] * (s ? -.95 : .95);   /* 앞도 뒤만큼 둥글게 부풀린다 */   /* 등 쪽을 조금 더 두툼하게 */
+      P.push(x - w / 2, h - y, z); Q.push(x / w, 1 - y / h); F.push(s ? -1 : 1);
+      A.push(!legs || y <= hip ? 0 : x < cx ? 1 : 2); idx[s][c] = id; return id; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!on[y * w + x]) continue;
+      for (const s of [0, 1]) { const a0 = vert(x, y, s), b0 = vert(x + 1, y, s), c0 = vert(x + 1, y + 1, s), d0 = vert(x, y + 1, s);
+        /* 대각선은 두께가 더 고른 쪽으로 */
+        if (s === 0) I.push(a0, d0, c0, a0, c0, b0); else I.push(a0, c0, d0, a0, b0, c0); } }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(Q, 2));
+    geo.setAttribute('part', new THREE.Float32BufferAttribute(A, 1)); geo.setAttribute('face', new THREE.Float32BufferAttribute(F, 1));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(P.length).fill(1), 3));
+    geo.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
+    geo.computeVertexNormals();
+    let tk = key; if (!tcache.has(tk)) tcache.set(tk, { front: frontTex(spec), side: canvasOf(w, h, side, g.on), back: canvasOf(w, h, back, g.on) });
+    geo.userData = { keep: true, cushion: true, maps: tcache.get(tk), hip: h - hip, h, w, legLen: h - hip, legs };
+    cache.set(key, geo); return geo;
+  }
+
   const VS = `
 uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
-attribute vec3 color; attribute float part;
-varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
+attribute vec3 color; attribute float part; attribute float face;
+varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz;
 vec3 bend(vec3 w) {
   vec2 u = vec2(sin(warp.z), cos(warp.z)), d = vec2(w.x - warp.x, w.z / K.y - warp.y);
   d += (K.y - 1.) * dot(d, u) * u;
@@ -181,7 +251,7 @@ void main() {
   float dc = dot(off, vec2(sin(warp.z), cos(warp.z)));   /* 카메라 쪽으로 얼마나 나와 있나 */
   vec3 w = bend(vec3(a0.x + off.x, (p.y + tilt * dc) * K.x, a0.z + off.y * K.y));
   vN = vec3(n.x * r.x + n.z * f.x, n.y, n.x * r.y + n.z * f.y);
-  vCol = color; vQ = uv;
+  vCol = color; vQ = uv; vFace = face; vNz = n.z;
   vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv;
 }`;
   const FS = `
@@ -199,15 +269,34 @@ void main() {
   gl_FragColor = vec4(c, tint.a);
 }`;
 
+  /* 방석 모양의 색: 정면을 향한 곳은 그림 그대로, 옆으로 꺾인 곳은 윤곽선을 걷어낸 색, 뒷면은 뒷모습 색 */
+  const FS2 = `
+precision highp float;
+uniform vec3 light; uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
+uniform sampler2D map; uniform sampler2D sideMap; uniform sampler2D backMap;
+varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz;
+void main() {
+  vec4 fr = texture2D(map, vQ); if (fr.a < .5) discard;
+  vec3 sd = texture2D(sideMap, vQ).rgb, bk = texture2D(backMap, vQ).rgb;
+  float nz = vNz * vFace;
+  vec3 base = vFace > 0. ? mix(sd, fr.rgb, smoothstep(.2, .55, nz)) : mix(sd, bk, smoothstep(.15, .5, nz));
+  vec3 n = normalize(vN);
+  float l = max(dot(n, light), 0.);
+  float sh = .74 + .42 * l + .06 * max(n.y, 0.);
+  sh *= mix(.8, 1., smoothstep(.05, .7, nz));   /* 가장자리로 갈수록 어둡게: 앞도 둥글게 솟아 보인다 */
+  vec3 c = base * sh * tint.rgb;
+  c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
+  gl_FragColor = vec4(c, tint.a);
+}`;
   const LIGHT = new THREE.Vector3(-.45, .8, .55).normalize();
   /* 모형 하나: 지도 위 (x, 0, y·KZ) 에 서고, uniforms 로 움직인다 */
   function model(spec, size) {
-    const geo = spec.chibi ? CHIBI.geometry(spec) : geometry(spec); if (!geo) return null; const ch = !!spec.chibi;
+    const geo = spec.cushion ? cushion(spec) : spec.chibi ? CHIBI.geometry(spec) : geometry(spec); if (!geo) return null; const ch = !!spec.chibi, cu = !!spec.cushion, M = geo.userData.maps;
     const vs = size / geo.userData.h;
     const m = new THREE.ShaderMaterial({
-      vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
+      vertexShader: VS, fragmentShader: cu ? FS2 : FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       uniforms: {
-        warp: U.warp, K: U.K, dz: { value: ch ? 1 : DZ }, tilt: { value: ch ? .3 : TILT }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
+        warp: U.warp, K: U.K, dz: { value: ch || cu ? 1 : DZ }, tilt: { value: cu ? .6 : ch ? .3 : TILT }, map: { value: M?.front || null }, sideMap: { value: M?.side || null }, backMap: { value: M?.back || null }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
         light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
       }
     });
