@@ -2,7 +2,7 @@
    도트 그림을 3D 공간에 세운다: 땅은 눕히고, 건물·나무·사람은 세우고, 카메라는 남쪽 하늘에서 비스듬히 내려다본다.
    지도 좌표 (x, y) → 공간 (x, 0, y·KZ). 세운 그림은 높이를 KY 배 늘려, 화면에서는 도트가 정사각으로 보인다. */
 import * as THREE from 'three';
-import { makeVox } from './voxel.js';
+import { makeVox, LITGL } from './voxel.js';
 import { paintPortraits } from './critters.js';
 
 const W = window.WORLD, UI = window.UI, MAP = window.MAP, ROOM = window.ROOM, SPR = window.SPR, ART = window.ART, PX = window.PX;
@@ -36,7 +36,8 @@ const isOpen = p => !p.sealed && (openList === 'all' || openList.includes(p.id))
 /* ── 그리개 ── */
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true, powerPreference: 'high-performance' });
 const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 9000);
-const U = { warp: { value: new THREE.Vector3(768, 600, 0) }, time: { value: 0 }, K: { value: new THREE.Vector2(KY, KZ) }, sh: { value: new THREE.Vector2(MAP.SHX, MAP.SHZ) }, hazeCol: { value: v3('#dff1f4') }, haze: { value: .3 }, camD: { value: 600 }, zero: { value: 0 }, face: { value: new THREE.Vector2(1, 0) } };
+const LITN = 10;
+const U = { amb: { value: new THREE.Vector3(1, 1, 1) }, nl: { value: 0 }, lp: { value: Array.from({ length: LITN }, () => new THREE.Vector4(0, 0, 0, 1)) }, lc: { value: Array.from({ length: LITN }, () => new THREE.Vector4()) }, warp: { value: new THREE.Vector3(768, 600, 0) }, time: { value: 0 }, K: { value: new THREE.Vector2(KY, KZ) }, sh: { value: new THREE.Vector2(MAP.SHX, MAP.SHZ) }, hazeCol: { value: v3('#dff1f4') }, haze: { value: .3 }, camD: { value: 600 }, zero: { value: 0 }, face: { value: new THREE.Vector2(1, 0) } };
 
 /* 사람은 작은 큐브로 쌓은 입체 모형(voxel.js). 그림 파일이 없으면 예전처럼 세운 그림 */
 const VOX = window.ASSETS?.IMG ? makeVox(THREE, U, { IMG: window.ASSETS.IMG, recolor: window.ASSETS.recolor, KZ }) : null;
@@ -44,7 +45,7 @@ const HEADING = { d: 0, u: Math.PI, r: Math.PI / 2, l: -Math.PI / 2 };
 
 const VS = `
 uniform vec4 box; uniform float time; uniform float sway; uniform vec2 K; uniform vec2 sh; uniform vec2 face; uniform vec3 warp; uniform float wall;
-varying vec2 vUv; varying float vDepth;
+varying vec2 vUv; varying float vDepth; varying vec3 vW;
 /* 지도는 남쪽에서 본 모양으로 그렸다(깊이 방향 KZ 배). 시점을 돌리면 늘리는 방향도 카메라 쪽으로 같이 돌린다 */
 vec3 bend(vec3 w) {
   vec2 u = vec2(sin(warp.z), cos(warp.z)), d = vec2(w.x - warp.x, w.z / K.y - warp.y);
@@ -73,7 +74,7 @@ void main() {
   #else
     vec4 wp = modelMatrix * vec4(position, 1.); wp.xyz = bend(wp.xyz);
   #endif
-  vec4 mv = viewMatrix * wp; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
+  vW = wp.xyz; vec4 mv = viewMatrix * wp; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
 }`;
 /* 도트를 매끄럽게: 점과 점 사이 이음매에서만 한 화면 점 너비로 섞는다(도트는 또렷, 가장자리는 계단 없이) */
 const FS = `
@@ -83,6 +84,7 @@ uniform sampler2D map; uniform vec2 size; uniform vec4 rect; uniform vec4 tint; 
 uniform sampler2D map2; uniform float mixk; uniform vec3 sea;
 #endif
 varying vec2 vUv; varying float vDepth;
+${LITGL}
 void main() {
   vec2 px = rect.xy + vec2(vUv.x, 1. - vUv.y) * rect.zw;
   vec2 seam = floor(px + .5);
@@ -96,6 +98,9 @@ void main() {
   #endif
   if (solid.a > 0.) c = vec4(solid.rgb * c.a, c.a);
   c.rgb *= tint.rgb * (1. + grad * (vUv.y - .42));
+  #ifndef ADD
+    c.rgb *= lit();
+  #endif
   c.rgb = mix(c.rgb, hazeCol * c.a, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = c * tint.a;
 }`;
@@ -111,14 +116,14 @@ const PUFF = PX.make(8, 8, P => P.ell(3.5, 3.5, 3, 3, '#fff'));
 const SPARK = PX.make(5, 5, P => P.r(2, 0, 1, 5, '#fff').r(0, 2, 5, 1, '#fff'));
 
 function mat(t, o = {}) {
-  const defines = {}; if (o.sprite !== false) defines.SPRITE = 1; if (o.lay) defines.LAY = 1; if (o.water) defines.WATER = 1;
+  const defines = {}; if (o.add) defines.ADD = 1; if (o.sprite !== false) defines.SPRITE = 1; if (o.lay) defines.LAY = 1; if (o.water) defines.WATER = 1;
   const m = new THREE.ShaderMaterial({
     vertexShader: VS, fragmentShader: FS, defines, transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true,
     uniforms: {
       map: { value: t.tex }, size: { value: new THREE.Vector2(t.w, t.h) }, rect: { value: new THREE.Vector4(0, 0, t.w, t.h) }, box: { value: new THREE.Vector4(0, 0, t.w, t.h) },
       tint: { value: new THREE.Vector4(1, 1, 1, 1) }, wall: { value: o.wall ? 1 : 0 }, solid: { value: new THREE.Vector4(0, 0, 0, 0) }, sway: { value: o.sway || 0 }, grad: { value: o.grad || 0 },
       time: U.time, K: U.K, face: U.face, sh: o.sh ? { value: new THREE.Vector2(...o.sh) } : U.sh, hazeCol: U.hazeCol, haze: o.haze === false ? U.zero : U.haze, camD: U.camD,
-      map2: { value: o.map2 || t.tex }, mixk: { value: 0 }, sea: { value: v3(SEA) }
+      map2: { value: o.map2 || t.tex }, mixk: { value: 0 }, sea: { value: v3(SEA) }, amb: U.amb, nl: U.nl, lp: U.lp, lc: U.lc
     }
   });
   if (o.lay) m.side = THREE.DoubleSide;   /* 땅에 눕힌 그림은 위에서 보면 뒤집혀 있어 양면으로 */
@@ -344,11 +349,18 @@ function buildRoom(p, keepPos) {
   const r = room = { place: p, R, scene: sc, cache, slots: [], glows: [], tags: [], keeper: null };
   groundPlane(sc, mat(plain(R.floor), { sprite: false, haze: false }), R.W, R.D, -1e4);
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(R.W, R.WH * KY), mat(plain(R.wall), { sprite: false, haze: false })); wall.position.set(R.W / 2, R.WH * KY / 2, 0); wall.renderOrder = -9000; sc.add(wall);
+  const wg = new THREE.Mesh(wall.geometry, mat(plain(R.glow), { sprite: false, haze: false, add: true })); wg.position.copy(wall.position); wg.position.z = .3; wg.renderOrder = -8990; sc.add(wg); r.glows.push(Object.assign(wg, { userData: { a: 1, ph: 3, slow: true } }));   /* 창·불꽃·전구는 어두워도 빛난다 */
   for (const s of [0, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(R.D * KZ, R.WH * KY).rotateY(s ? -Math.PI / 2 : Math.PI / 2), mat(plain(R.side), { sprite: false, haze: false })); m.position.set(s ? R.W : 0, R.WH * KY / 2, R.D * KZ / 2); m.renderOrder = -9500; sc.add(m); }
   /* 창으로 드는 볕, 횃불 */
   for (const wx of R.windows) { const m = mat(SHAFT, { lay: true, add: true, haze: false, sh: [.32, 1] }); m.uniforms.box.value.set(-17, 0, 34, 74); m.uniforms.tint.value.set(1, .9, .62, .2); r.glows.push(Object.assign(quad(sc, m, wx, 1, -8000), { userData: { a: .2, ph: wx, slow: true } })); }
   for (const tx of [R.W / 2 - 43, R.W / 2 + 44]) r.glows.push(glow(sc, tx, .5, R.WH - 28, 58, '#ffb04a', .5, { haze: false, bias: -8500 }));
   r.motes = pool(sc, 22, SPARK, { add: true, haze: false });
+  /* 조명: 바탕은 어둑하게, 횃불(따뜻)·창(서늘)·가운데 등(은은)·펼친 책(제 색)이 둘레를 밝힌다 */
+  const Lt = (x, h, y, rad, col, k, fl = 0) => ({ x, h, y, rad, c: v3(col), k, fl, ph: Math.random() * 9 });
+  for (const o of R.props) { const m = sprite(sc, cache, o.img, o.ax, o.ay, o.x, o.z, { haze: false, grad: .1 }); shadowOf(sc, m, H); if (o.light) r.glows.push(glow(sc, o.x, o.z, 31, 46, o.light, .55, { haze: false })); }
+  r.lights = [...R.props.filter(o => o.light).map(o => Lt(o.x, 30, o.z, 70, o.light, .8, .15)), Lt(R.W / 2, 64, R.D * .55, 120, '#ffcf96', .48), ...[R.W / 2 - 43, R.W / 2 + 44].map(x => Lt(x, 56, 2, 92, '#ff9a48', 1.05, 1)), ...R.windows.map(x => Lt(x, 40, 4, 76, '#6f8fe0', .55))];
+  R.slots.forEach(s => { if (s.book.state === 'ready' && r.lights.length < LITN - 1) r.lights.push(Lt(s.x, 22, s.z, 40, KCOL[s.book.kind], .32, .4)); });
+  r.lights.push(Lt(R.W / 2, 6, R.D + 4, 56, '#9fc4ff', .45));   /* 열린 문으로 드는 바깥 빛 */
   /* 책 받침대 */
   R.slots.forEach((s, i) => {
     const L = ART.A.lectern(s.book.kind, s.book.state), m = sprite(sc, cache, L.img, L.ax, L.ay, s.x, s.z, { haze: false, grad: .1 }); shadowOf(sc, m, H);
@@ -361,11 +373,11 @@ function buildRoom(p, keepPos) {
   return r;
 }
 function dropRoom() {
-  if (!room) return; const r = room; room = null;
-  r.scene.traverse(o => { if (o.material) { const u = o.material.uniforms; if (u.map && ![GLOW.tex, SHAFT.tex, WHITE.tex].includes(u.map.value)) u.map.value.dispose(); o.material.dispose(); } if (o.geometry && o.geometry !== QUAD && !o.userData.keepGeo) o.geometry.dispose(); });
+  if (!room) return; const r = room; room = null; U.nl.value = 0; U.amb.value.set(1, 1, 1);
+  r.scene.traverse(o => { if (o.material) { const u = o.material.uniforms; if (u?.map?.value && ![GLOW.tex, SHAFT.tex, WHITE.tex].includes(u.map.value)) u.map.value.dispose(); o.material.dispose(); } if (o.geometry && o.geometry !== QUAD && !o.userData.keepGeo) o.geometry.dispose(); });
   for (const s of r.slots) s.tag.remove(); r.keeper?.tag.remove();
 }
-const canIn = (x, y) => { const R = room.R; if (x < 9 || x > R.W - 9 || y < 15 || y > R.D - 2) return false; if (room.slots.some(s => Math.abs(x - s.x) < 11 && y > s.z - 7 && y < s.z + 4)) return false; const k = room.keeper; return !(k && Math.hypot(x - k.x, (y - k.y) * 1.5) < 10); };
+const canIn = (x, y) => { const R = room.R; if (x < 9 || x > R.W - 9 || y < 15 || y > R.D - 2) return false; if (R.props.some(o => Math.hypot(x - o.x, (y - o.z) * 1.4) < o.r + 4)) return false; if (room.slots.some(s => Math.abs(x - s.x) < 11 && y > s.z - 7 && y < s.z + 4)) return false; const k = room.keeper; return !(k && Math.hypot(x - k.x, (y - k.y) * 1.5) < 10); };
 
 /* ── 조작 ── */
 const keys = new Set(); let playing = false, lock = false, target = null, resetArmed = 0;
@@ -512,6 +524,8 @@ function frameIn(dt, t) {
   const r = room, P = r.player, R = r.R, moving = step(P, dt, canIn);
   if (moving && P.dir === 'd' && P.y > R.D - 4.5 && Math.abs(P.x - R.W / 2) < 17) { leave(); }
   camIn(false, dt); placeCam();
+  U.amb.value.set(.36, .32, .47); U.nl.value = r.lights.length;
+  r.lights.forEach((L, i) => { const [wx, wz] = bendXZ(L.x, L.y), f = L.fl ? 1 - L.fl * (.14 + .1 * Math.sin(t * 9.3 + L.ph) * Math.sin(t * 5.1 + L.ph * 2)) : 1; U.lp.value[i].set(wx, L.h * KY, wz, L.rad); U.lc.value[i].set(L.c.x * L.k * f, L.c.y * L.k * f, L.c.z * L.k * f, 0); });
   for (const g of r.glows) { const d = g.userData; g.material.uniforms.tint.value.w = d.a * (d.slow ? .85 + .15 * Math.sin(t * .7 + d.ph) : .8 + .2 * Math.sin(t * 7 + d.ph) * Math.sin(t * 3.1 + d.ph)); }
   if (!save.lite && (moteT -= dt) < 0) {
     moteT = .16; const s = r.slots[Math.random() * r.slots.length | 0];

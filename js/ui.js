@@ -19,13 +19,13 @@
   };
   /* 숲속 책 느낌: 초록 가죽 표지 · 크림색 종이 · 호박색 단추 · 나무 · 산호색 닫기, 모서리에 잎 덩굴과 책갈피 끈 */
   const INK = '#24180f', rs = document.documentElement.style;
-  rs.setProperty('--f-tome', nine(13, 2, o => o.edge ? INK : o.k <= 2 ? (o.corner && o.k === 1 ? '#f0c257' : o.corner && o.k === 2 ? '#b8862c' : o.tl ? (o.k === 1 ? '#5d8538' : '#476b2c') : (o.k === 1 ? '#3d5c27' : '#2d461d')) : o.k === 3 ? (o.tl ? '#e9b949' : '#b8862c') : o.k === 4 && o.top ? '#e6d3a3' : '#f4e7c5'));
-  rs.setProperty('--f-plate', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#6f9440' : o.y >= o.n - 3 ? '#2c4520' : '#3f5d2a'));
+  rs.setProperty('--f-tome', nine(13, 2, o => o.edge ? INK : o.k <= 2 ? (o.corner && o.k === 1 ? '#f0c257' : o.corner && o.k === 2 ? '#b8862c' : o.tl ? (o.k === 1 ? '#5b4a80' : '#46396a') : (o.k === 1 ? '#352a55' : '#271f40')) : o.k === 3 ? (o.tl ? '#e9b949' : '#b8862c') : o.k === 4 && o.top ? '#e6d3a3' : '#f4e7c5'));
+  rs.setProperty('--f-plate', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#5e4d86' : o.y >= o.n - 3 ? '#1f1933' : '#2f2750'));
   rs.setProperty('--f-paper', nine(9, 2, o => o.edge ? '#a8875a' : o.k === 1 && o.top ? '#fffaf0' : o.y >= o.n - 3 ? '#dcc590' : '#f6e8c4'));
   rs.setProperty('--f-inset', nine(9, 1, o => o.edge ? '#b89a66' : o.k === 1 && o.top ? '#cdb680' : '#ecdcae'));
   rs.setProperty('--f-gold', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#ffd88a' : o.y >= o.n - 3 ? '#c9781f' : '#f2a33a'));
   rs.setProperty('--f-wine', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#b47a48' : o.y >= o.n - 3 ? '#5a341c' : '#87532d'));
-  rs.setProperty('--f-teal', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#bfe07a' : o.y >= o.n - 3 ? '#4f7a22' : '#76a536'));
+  rs.setProperty('--f-teal', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#8fe3d8' : o.y >= o.n - 3 ? '#1d6560' : '#2f948b'));
   rs.setProperty('--f-coral', nine(9, 3, o => o.edge ? INK : o.k === 1 && o.top ? '#ffb39a' : o.y >= o.n - 3 ? '#b44a36' : '#e2674c'));
   /* 작은 도트 그림: 잎 덩굴과 책갈피 끈 */
   const dots = (rows, pal, flip) => { const S = 3, w = rows[0].length, c = PX.cv(w * S, rows.length * S), q = PX.ctx(c);

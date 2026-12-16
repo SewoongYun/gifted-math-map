@@ -2,7 +2,7 @@
 @font-face { font-family: "Galmuri14s"; font-display: swap; size-adjust: 93.75%; src: url("https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri14.woff2") format("woff2"); }
 @font-face { font-family: "NeoDunggeunmo"; font-display: swap; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; src: url("https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@1.601/neodgm/neodgm.woff2") format("woff2"), url("https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@1.601/neodgm/neodgm.woff") format("woff"); }
 :root {
-  --ink: #24180f; --wine: #2f5424; --wine2: #22361a; --gold: #f2a33a; --goldD: #c9781f; --goldL: #ffe1a0; --parch: #f4e7c5; --parch2: #ecdcae; --text: #4a3020; --muted: #8a7050; --teal: #5f8f2a; --red: #c9473f;
+  --ink: #24180f; --wine: #3a2b5c; --wine2: #261c40; --gold: #f2a33a; --goldD: #c9781f; --goldL: #ffe1a0; --parch: #f4e7c5; --parch2: #ecdcae; --text: #4a3020; --muted: #8a7050; --teal: #2f948b; --red: #c9473f;
   --px: "Galmuri11", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   --px14: "NeoDunggeunmo", "Galmuri14s", "Galmuri14", "Galmuri11", "Malgun Gothic", sans-serif;
   --ease: cubic-bezier(.2, .9, .3, 1.2);
@@ -20,8 +20,13 @@ kbd { font: 12px/1 var(--px); padding: 3px 5px 4px; margin-left: 6px; color: var
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 body.turning #gl { cursor: grabbing; }
 .fx { position: fixed; left: 0; right: 0; pointer-events: none; }
-.fx.grade { inset: 0; background: linear-gradient(160deg, rgba(255, 214, 140, .22), rgba(255, 190, 150, .04) 45%, rgba(90, 80, 170, .16)); mix-blend-mode: soft-light; }
-.fx.vignette { inset: 0; background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(34, 22, 44, .34)); }
+.fx.grade { inset: 0; background: linear-gradient(160deg, rgba(255, 200, 120, .34), rgba(255, 160, 150, .06) 48%, rgba(70, 70, 180, .28)); mix-blend-mode: soft-light; }
+.fx.vignette { inset: 0; background: radial-gradient(ellipse at 50% 46%, transparent 48%, rgba(30, 18, 46, .42)); }
+body.inside .fx.vignette { background: radial-gradient(ellipse at 50% 52%, transparent 38%, rgba(18, 9, 28, .38) 70%, rgba(12, 6, 20, .72)); }
+body.inside .fx.grade { background: linear-gradient(170deg, rgba(255, 170, 90, .26), rgba(255, 120, 150, .06) 50%, rgba(60, 70, 170, .3)); }
+.fx.grain { inset: 0; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .55 0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+body.inside .fx.grain { opacity: .1; }
+body.lite .fx.grain { display: none; }
 .fx.dof { height: 26%; backdrop-filter: blur(1.2px); -webkit-backdrop-filter: blur(1.2px); }
 .fx.dof.far { top: 0; height: 14%; backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); -webkit-mask-image: linear-gradient(#000 20%, transparent); mask-image: linear-gradient(#000 20%, transparent); }
 .fx.dof.top { top: 0; -webkit-mask-image: linear-gradient(#000 10%, transparent); mask-image: linear-gradient(#000 10%, transparent); }
@@ -113,7 +118,7 @@ body.touch .prompt, body.touch .say { bottom: max(160px, calc(env(safe-area-inse
 body.touch .prompt kbd, body.touch .keys { display: none; }
 
 /* ── 첫 화면 · 직업 고르기 ── */
-.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: radial-gradient(ellipse at center, rgba(36, 24, 15, .18), rgba(36, 24, 15, .62)); z-index: 40; overflow: auto; animation: fadein .4s; }
+.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: radial-gradient(ellipse at center, rgba(36, 24, 15, .18), rgba(36, 24, 15, .62)); z-index: 40; overflow: hidden auto; animation: fadein .4s; }
 @keyframes fadein { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.96); } }
 .title-card, .jobs-card { width: min(620px, 100%); padding: 14px 16px 18px; text-align: center; animation: pop .45s var(--ease); }
@@ -348,3 +353,14 @@ body.touch .hud nav .moves kbd { display: none; }
   .who b { font-size: 16px; } .who small { font-size: 12px; }
 }
 .where b { white-space: nowrap; }
+/* 중간 너비(노트북 창 절반 등): 버튼 줄이 오른쪽 밖으로 넘치지 않게 */
+@media (max-width: 1040px) and (min-width: 721px) {
+  .hud nav { flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .hud nav kbd { display: none; }
+  .hud nav .btn.sm { padding: 0 8px 3px; }
+}
+/* 3D 보기 창: 어둑한 방에 조명 하나, 꼬마전구, 깔개 위의 작은 무대 */
+.stage.s3d { border-image: var(--f-plate) 9 / 9px stretch; background: radial-gradient(ellipse 58% 16% at 50% 90%, rgba(239, 148, 64, .7), rgba(217, 83, 74, .35) 55%, transparent 72%), radial-gradient(ellipse 70% 55% at 50% 40%, rgba(255, 196, 120, .38), transparent 70%), linear-gradient(#352a55, #1f1933); overflow: hidden; }
+.stage.s3d::before { content: ""; position: absolute; top: 8px; left: 10px; right: 10px; height: 10px; background: radial-gradient(circle at 50% 70%, #ffd36b 0 2px, transparent 3px) 0 0 / 22px 10px, radial-gradient(circle at 50% 70%, #ff7a5c 0 2px, transparent 3px) 11px 2px / 22px 10px, radial-gradient(circle at 50% 70%, #7fe0ff 0 2px, transparent 3px) 5px 1px / 33px 10px; filter: drop-shadow(0 0 3px rgba(255, 190, 110, .9)); pointer-events: none; animation: twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: .7; } to { opacity: 1; } }
+.stage.s3d .hint { color: #d6c8f0; text-shadow: 0 1px 0 #1f1933; }

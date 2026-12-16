@@ -6,6 +6,15 @@
    - 지도 무대의 bend(시점 돌리기)와 KY·KZ 늘리기를 그대로 따른다: 큐브 하나가 화면에서 정육면체로 보인다. */
 import { makeChibi } from './chibi.js';
 import { critterGeometry } from './critters.js';
+/* 방 안 조명: 어둑한 바탕(amb)에 횃불·창 빛(lp: 위치·반경, lc: 색·세기)을 더한다. 바깥에서는 nl = 0 이라 그대로 */
+export const LITGL = `
+uniform vec3 amb; uniform int nl; uniform vec4 lp[10]; uniform vec4 lc[10];
+varying vec3 vW;
+vec3 lit() {
+  vec3 L = amb;
+  for (int i = 0; i < 10; i++) { if (i >= nl) break; vec3 d = (vW - lp[i].xyz) * vec3(1., .85, .8); float k = max(0., 1. - length(d) / lp[i].w); L += lc[i].rgb * k * k; }
+  return L;
+}`;
 export function makeVox(THREE, U, opt) {
   const CHIBI = makeChibi(THREE);
   const { IMG, recolor, KZ } = opt;
@@ -224,7 +233,7 @@ export function makeVox(THREE, U, opt) {
   const VS = `
 uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float shz; uniform float hipz; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob; uniform vec2 legA; uniform vec2 armA; uniform float wag; uniform float shx; uniform vec2 tailA; uniform vec2 tailP; uniform float grow;
 attribute vec3 color; attribute float part; attribute float face;
-varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz;
+varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz; varying vec3 vW;
 vec3 bend(vec3 w) {
   vec2 u = vec2(sin(warp.z), cos(warp.z)), d = vec2(w.x - warp.x, w.z / K.y - warp.y);
   d += (K.y - 1.) * dot(d, u) * u;
@@ -261,18 +270,19 @@ void main() {
   vec3 w = bend(vec3(a0.x + off.x, (p.y + tilt * dc) * K.x, a0.z + off.y * K.y));
   vN = vec3(n.x * r.x + n.z * f.x, n.y, n.x * r.y + n.z * f.y);
   vCol = color; vQ = uv; vFace = face; vNz = n.z;
-  vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv;
+  vW = w; vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv;
 }`;
   const FS = `
 precision highp float;
 uniform vec3 light; uniform float toon; uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth;
+${LITGL}
 void main() {
   vec3 n = normalize(vN);
   float l = max(dot(n, light), 0.);
   float sh = .78 + .4 * l + .06 * max(n.y, 0.);   /* 앞면은 그림 색 그대로 */
   sh = mix(sh, (l > .5 ? 1.1 : l > .12 ? .95 : .78) + .05 * max(n.y, 0.), toon);   /* 동물 인형: 빛을 세 단계로 또렷하게 */
-  vec3 c = vCol * sh * tint.rgb;
+  vec3 c = vCol * sh * tint.rgb * lit();
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = vec4(c, tint.a);
 }`;
@@ -282,8 +292,9 @@ void main() {
 precision highp float;
 uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
 varying vec3 vCol; varying float vDepth;
+${LITGL}
 void main() {
-  vec3 c = vCol * vec3(.3, .24, .28) * tint.rgb + vec3(.06, .04, .06);
+  vec3 c = (vCol * vec3(.3, .24, .28) * tint.rgb + vec3(.06, .04, .06)) * lit();
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = vec4(c, tint.a);
 }`;
@@ -294,6 +305,7 @@ precision highp float;
 uniform vec3 light; uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
 uniform sampler2D map; uniform sampler2D sideMap; uniform sampler2D backMap;
 varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz;
+${LITGL}
 void main() {
   vec4 fr = texture2D(map, vQ); if (fr.a < .5) discard;
   vec3 sd = texture2D(sideMap, vQ).rgb, bk = texture2D(backMap, vQ).rgb;
@@ -303,7 +315,7 @@ void main() {
   float l = max(dot(n, light), 0.);
   float sh = .74 + .42 * l + .06 * max(n.y, 0.);
   sh *= mix(.8, 1., smoothstep(.05, .7, nz));   /* 가장자리로 갈수록 어둡게: 앞도 둥글게 솟아 보인다 */
-  vec3 c = base * sh * tint.rgb;
+  vec3 c = base * sh * tint.rgb * lit();
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = vec4(c, tint.a);
 }`;
@@ -316,7 +328,7 @@ void main() {
       vertexShader: VS, fragmentShader: cu ? FS2 : FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       uniforms: {
         warp: U.warp, K: U.K, dz: { value: ch || cu ? 1 : DZ }, tilt: { value: cu ? .6 : ch ? .3 : TILT }, map: { value: M?.front || null }, sideMap: { value: M?.side || null }, backMap: { value: M?.back || null }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, shz: { value: geo.userData.shoulderZ || 0 }, hipz: { value: geo.userData.hipZ || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 }, legA: { value: new THREE.Vector2() }, armA: { value: new THREE.Vector2() }, wag: { value: 0 }, shx: { value: geo.userData.shoulderX || 0 }, tailA: { value: new THREE.Vector2() }, tailP: { value: new THREE.Vector2(...(geo.userData.tail || [0, 0])) }, grow: { value: .05 },
-        light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
+        light: { value: LIGHT }, amb: U.amb, nl: U.nl, lp: U.lp, lc: U.lc, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
       }
     });
     const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.userData.ob = .5; mesh.userData.keepGeo = true;
