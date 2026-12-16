@@ -148,6 +148,31 @@
     box.appendChild(isVideo ? Object.assign(el('video'), { src: url, controls: true, playsInline: true }) : Object.assign(el('iframe'), { src: url, title }));
   }
 
+  UI.view = viewer;
+
+  /* ── 한 회의 탐험: 책 하나를 마쳤나, 건물에 불이 켜졌나 ── */
+  UI.stepDone = (p, i) => {
+    const b = p.books[i], id = p.id + ':' + i, g = k => UI.store?.get(k, id); if (b.state !== 'ready') return false;
+    return b.kind === 'lock' ? !!g('solved') : b.kind === 'note' ? (g('notes') || []).some(v => v && v.trim()) : !!g('seen');
+  };
+  UI.tasks = p => p.books.map((b, i) => i).filter(i => p.books[i].state === 'ready' && p.books[i].kind !== 'guide');
+  UI.placeLit = p => { const t = UI.tasks(p); return t.length > 0 && t.every(i => UI.stepDone(p, i)); };
+  const VERB = { story: '이야기 듣기', lab: '실험하기', lock: '자물쇠 풀기', note: '수첩 쓰기', guide: '선생님 안내' };
+  /* 방 안 오른쪽의 '오늘의 탐험': 수수께끼와 차례. 누르면 그 책이 열린다 */
+  UI.quest = q => {
+    const box = $('#quest'); if (!q) { box.classList.remove('in'); return; }
+    const done = q.items.filter(x => x.state === 'done').length, all = q.items.filter(x => x.state !== 'planned').length;
+    const now = q.items.find(x => x.state === 'now');
+    box.innerHTML = `<header><small class="kicker">오늘의 탐험</small><button class="fold" aria-label="목록 펼치기·접기"></button></header><p class="riddle"><small>${esc(q.keeper || '')}의 수수께끼</small>${esc(q.riddle)}</p>` +
+      (q.items.length ? `<div class="dots">${q.items.map((x, i) => `<i class="s-${x.state}" data-i="${i}">${x.state === 'done' ? '' : x.n}</i>`).join('')}</div>${now ? `<p class="cur">지금 · ${esc(VERB[now.kind])}<b>${esc(now.title)}</b></p>` : ''}` : '') +
+      (q.items.length ? `<ol>${q.items.map((x, i) => `<li class="s-${x.state}" data-i="${i}"><i>${x.state === 'done' ? '' : x.n}</i><span><small>${esc(VERB[x.kind])}${x.state === 'planned' ? ' · 준비 중' : ''}</small>${esc(x.title)}</span></li>`).join('')}</ol>` : '') +
+      (all ? `<p class="goal${q.lit ? ' lit' : ''}">${q.lit ? '★ 건물에 불이 켜졌어요' : `다 마치면 건물에 불이 켜져요 <b>${done} / ${all}</b>`}</p>` : `<p class="goal">이번 수업 자료는 준비 중이에요.<br>${esc(q.date || '')} 수업에서 열려요.</p>`);
+    box.querySelectorAll('li, .dots i').forEach(li => li.onclick = () => UI.on.step?.(+li.dataset.i));
+    $('.fold', box).onclick = () => box.classList.toggle('open');
+    box.classList.toggle('empty', !q.items.length);
+    box.classList.add('in');
+  };
+
   /* ── 책 펼치기 ── */
   UI.book = (place, book) => {
     const k = W.kinds[book.kind], id = place.id + ':' + place.books.indexOf(book), box = el('div', 'tome book'), L = el('div', 'page left'), R = el('div', 'page right'); box.appendChild(el('div', 'ribbons', '<i></i><i></i><i></i>'));
@@ -211,16 +236,16 @@
     const g = (k, id) => UI.store?.get(k, id), per = W.places.filter(p => !p.sealed).map(p => {
       const ready = p.books.map((b, i) => [b, p.id + ':' + i]).filter(([b]) => b.state === 'ready' && (teacher || b.kind !== 'guide'));
       const wrote = id => (g('notes', id) || []).some(v => v && v.trim());
-      return { p, visited: !!g('visited', p.id), ready: ready.length, seen: ready.filter(([, id]) => g('seen', id)).length, locks: ready.filter(([b]) => b.kind === 'lock').length, solved: ready.filter(([b, id]) => b.kind === 'lock' && g('solved', id)).length, notes: ready.filter(([b, id]) => b.kind === 'note' && wrote(id)).length, memo: g('memo', p.id) || '' };
+      return { p, visited: !!g('visited', p.id), lit: UI.placeLit(p), ready: ready.length, seen: ready.filter(([, id]) => g('seen', id)).length, locks: ready.filter(([b]) => b.kind === 'lock').length, solved: ready.filter(([b, id]) => b.kind === 'lock' && g('solved', id)).length, notes: ready.filter(([b, id]) => b.kind === 'note' && wrote(id)).length, memo: g('memo', p.id) || '' };
     });
     const sum = k => per.reduce((a, x) => a + x[k], 0);
-    return { per, visited: per.filter(x => x.visited).length, places: per.length, seen: sum('seen'), solved: sum('solved'), wrote: sum('notes') + per.filter(x => x.memo.trim()).length };
+    return { per, visited: per.filter(x => x.visited).length, lit: per.filter(x => x.lit).length, places: per.length, seen: sum('seen'), solved: sum('solved'), wrote: sum('notes') + per.filter(x => x.memo.trim()).length };
   };
   UI.record = ({ me, look, sheet, teacher }) => {
     const box = el('div', 'tome atlas record'), close = modal(box, 'wide'); box.appendChild(el('div', 'ribbons', '<i></i><i></i>')); box.appendChild(xbtn(close));
     const st = UI.progress(teacher), j = jobOf(look.job), S = window.SYNC;
     const head = el('header', 'rec-head'); head.append(face(sheet, 3), el('div', '', `<p class="kicker">탐험 기록</p><h2>${esc(me?.nick || j.name)}</h2><div class="sum"><span>${esc([me?.team, j.name + ' · ' + j.role].filter(Boolean).join(' · '))}</span></div>
-      <div class="sum"><span class="s-ready"><b>${st.visited}</b>/ ${st.places} 건물</span><span><b>${st.seen}</b>펼친 책</span><span><b>${st.solved}</b>푼 자물쇠</span><span><b>${st.wrote}</b>쓴 글</span></div>`));
+      <div class="sum"><span class="s-ready"><b>${st.lit}</b>/ ${st.places} 불 밝힌 건물</span><span><b>${st.seen}</b>펼친 책</span><span><b>${st.solved}</b>푼 자물쇠</span><span><b>${st.wrote}</b>쓴 글</span></div>`));
     const sync = el('div', 'sync'), body = el('div', 'acts');
     const paintSync = () => { if (!S?.on) { sync.innerHTML = '<i class="dot off"></i><span>이 기기에만 저장하고 있어요.</span>'; return; } const n = S.pending(), t = S.last ? new Date(S.last).toTimeString().slice(0, 5) : ''; sync.innerHTML = `<i class="dot ${S.fail ? 'bad' : n ? 'wait' : 'ok'}"></i><span>${S.fail ? '선생님 기록장에 보내지 못했어요. 인터넷을 확인해 주세요.' : n ? `선생님 기록장으로 보내는 중 · ${n}건` : t ? `선생님 기록장에 보냈어요 · ${t}` : '선생님 기록장과 이어져 있어요.'}</span><button class="btn paper sm">지금 보내기</button>`; sync.querySelector('button').onclick = () => S.now(); };
     paintSync(); if (S) S.onchange = () => sync.isConnected && paintSync();
@@ -229,7 +254,7 @@
       body.appendChild(el('h3', 'sec isle', `${esc(a.isle)}<span class="chip">${esc(a.name)}</span>`));
       for (const x of rows) {
         const card = el('article', 'place' + (x.visited ? ' here' : ' shut'));
-        card.innerHTML = `<div class="top"><span class="no">${esc(x.p.no)}</span><span class="stamp">${x.visited ? '★ 다녀옴' : '아직'}</span></div><h4>${esc(x.p.name)}</h4><div class="math"><span class="chip">책 ${x.seen} / ${x.ready}</span>${x.locks ? `<span class="chip">자물쇠 ${x.solved} / ${x.locks}</span>` : ''}${x.notes ? '<span class="chip">수첩 씀</span>' : ''}</div>` + (x.visited ? `<label class="memo"><span>소감 — 알게 된 것, 궁금해진 것</span><textarea rows="2" maxlength="600">${esc(x.memo)}</textarea></label>` : '<p class="riddle">다녀오면 소감을 적을 수 있어요.</p>');
+        card.innerHTML = `<div class="top"><span class="no">${esc(x.p.no)}</span><span class="stamp">${x.lit ? '★ 불 밝힘' : x.visited ? '다녀옴' : '아직'}</span></div><h4>${esc(x.p.name)}</h4><div class="math"><span class="chip">책 ${x.seen} / ${x.ready}</span>${x.locks ? `<span class="chip">자물쇠 ${x.solved} / ${x.locks}</span>` : ''}${x.notes ? '<span class="chip">수첩 씀</span>' : ''}</div>` + (x.visited ? `<label class="memo"><span>소감 — 알게 된 것, 궁금해진 것</span><textarea rows="2" maxlength="600">${esc(x.memo)}</textarea></label>` : '<p class="riddle">다녀오면 소감을 적을 수 있어요.</p>');
         const ta = card.querySelector('textarea'); if (ta) ta.oninput = () => UI.store?.set('memo', x.p.id, ta.value);
         body.appendChild(card);
       }

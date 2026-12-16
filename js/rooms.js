@@ -19,7 +19,7 @@
     cave:    { floor: 'stone', fc: '#8f8a96', wall: 'stone',   wc: '#8f8a96', accent: '#6fe0e8', emblem: 'gem' }
   };
 
-  function floor(t) {
+  function floor(t, spots) {
     return make(W, D, P => {
       const R = ramp(t.fc);
       if (t.floor === 'wood') {
@@ -46,6 +46,9 @@
       for (const dx of [-51, 51]) for (const dy of [-16, 16]) { dia(P, cx + dx, cy + dy, 3, OR); P.p(cx + dx, cy + dy, CR); }
       for (let i = 0; i < 260; i++) { const x = rx + 9 + (hash(i, 3, 9) * (rw - 18) | 0), y = ry + 9 + (hash(i, 5, 9) * (rh - 18) | 0); P.q.fillStyle = 'rgba(255,240,210,.12)'; P.q.fillRect(x, y, 1, 1); }
       P.ell(cx, cy, 18, 13, PL).ell(cx, cy, 17, 12, CR).ell(cx, cy, 15, 10, B[3]).ell(cx, cy, 12, 8, A[3]); ART.ICON[t.emblem]?.(P, cx, cy, '#f2bd45');
+      /* 발자국 길: 문에서 1번 받침대로, 그다음 차례대로 */
+      const way = [[W / 2, D - 15], ...spots.map(([x, z]) => [x, z + 10])];
+      for (let i = 0; i + 1 < way.length; i++) { const [x0, y0] = way[i], [x1, y1] = way[i + 1], L = Math.hypot(x1 - x0, y1 - y0); for (let d = i ? 12 : 4; d < L - (i + 2 < way.length ? 12 : 10); d += 7) { const x = x0 + (x1 - x0) * d / L, y = y0 + (y1 - y0) * d / L, sd = ((d / 7) | 0) % 2 ? 2 : -2, fx = Math.round(x + sd), fy = Math.round(y); P.q.fillStyle = 'rgba(42,31,45,.45)'; P.q.fillRect(fx - 1, fy, 3, 3); P.q.fillStyle = 'rgba(255,214,130,.92)'; P.q.fillRect(fx - 1, fy - 1, 3, 2); P.q.fillRect(fx, fy + 1, 1, 1); } }
       /* 문 앞 깔판과 벽 그늘 */
       P.r(W / 2 - 16, D - 13, 32, 11, '#6b422e').r(W / 2 - 15, D - 12, 30, 9, '#96603c'); for (let x = W / 2 - 13; x < W / 2 + 13; x += 4) P.r(x, D - 11, 2, 7, '#b9773f');
       P.q.fillStyle = 'rgba(42,31,45,.3)'; P.q.fillRect(0, 0, W, 3); P.dith(0, 3, W, 3, 'rgba(42,31,45,.3)'); P.dith(0, 0, 3, D, 'rgba(42,31,45,.22)'); P.dith(W - 3, 0, 3, D, 'rgba(42,31,45,.22)');
@@ -141,20 +144,23 @@
     return L.map(([n, x, z], i) => ({ ...PROP[n](pc[i % 3]), x, z }));
   }
 
-  /* 책이 놓일 자리: 뒷줄과 앞줄 */
+  /* 책이 놓일 자리: 차례대로 걷게. 다섯 권까지는 한 줄, 그보다 많으면 앞줄 왼→오, 뒷줄 오→왼 */
   function layout(n) {
-    const spots = [], row = (k, z, x0, x1) => { for (let i = 0; i < k; i++) spots.push([k === 1 ? W / 2 : x0 + (x1 - x0) * i / (k - 1), z]); };
-    if (n <= 4) row(n, 62, n === 2 ? 76 : 44, n === 2 ? W - 76 : W - 44);
-    else { const back = Math.ceil(n / 2); row(back, 52, 40, W - 40); row(n - back, 94, n - back === 2 ? 70 : 50, n - back === 2 ? W - 70 : W - 50); }
+    const spots = [], row = (k, z, x0, x1, back) => { const a = []; for (let i = 0; i < k; i++) a.push([k === 1 ? W / 2 : x0 + (x1 - x0) * i / (k - 1), z]); if (back) a.reverse(); spots.push(...a); };
+    if (n <= 5) row(n, 60, n <= 2 ? 76 : 40, n <= 2 ? W - 76 : W - 40);
+    else { const front = Math.ceil(n / 2); row(front, 94, 44, W - 44); row(n - front, 50, 50, W - 50, true); }
     return spots;
   }
+  /* 한 회의 차례: 이야기 → 실험 → 자물쇠 → 수첩 (학생에겐 자료가 든 책만, 선생님은 전부) */
+  const ORDER = { story: 0, lab: 1, lock: 2, note: 3, guide: 4 };
+  const steps = (place, teacher) => place.books.map((b, i) => ({ book: b, idx: i })).filter(({ book: b }) => teacher || (b.state === 'ready' && b.kind !== 'guide')).sort((a, b) => ORDER[a.book.kind] - ORDER[b.book.kind] || a.idx - b.idx);
 
   window.ROOM = {
-    W, D, WH, THEME,
+    W, D, WH, THEME, steps,
     make(place, teacher) {
-      const t = THEME[place.look] || THEME.hq, books = place.books.filter(b => teacher || b.kind !== 'guide');
-      const spots = layout(books.length);
-      return { W, D, WH, theme: t, floor: floor(t), wall: wall(t, place), glow: wallGlow(t), side: side(t), props: props(t, (place.id || '').length * 7 + (place.no || '').length), slots: books.map((b, i) => ({ book: b, x: spots[i][0], z: spots[i][1] })), keeper: [W / 2, 26], exit: [W / 2, D - 6], enter: [W / 2, D - 18], windows: [43, W - 43] };
+      const t = THEME[place.look] || THEME.hq, list = steps(place, teacher);
+      const spots = layout(list.length);
+      return { W, D, WH, theme: t, floor: floor(t, spots), wall: wall(t, place), glow: wallGlow(t), side: side(t), props: props(t, (place.id || '').length * 7 + (place.no || '').length), slots: list.map((s, i) => ({ ...s, n: i + 1, x: spots[i][0], z: spots[i][1] })), keeper: [W / 2, 26], exit: [W / 2, D - 6], enter: [W / 2, D - 18], windows: [43, W - 43] };
     }
   };
 })();

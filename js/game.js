@@ -312,7 +312,7 @@ function buildWorld() {
   /* 건물 이름표·불빛·굴뚝 연기 */
   for (const p of world.places) {
     p.tag = tag(`<small>${esc(p.no)} · ${esc(p.date)}</small>${esc(p.name)}`, isOpen(p) ? '' : 'shut'); p.cx = p.bx + p.w / 2;
-    if (save.visited?.[p.id]) p.tag.classList.add('lit');
+    p.lamp = glow(out, p.x, p.y, 10, 96, '#ffc46a', .78); glows.push(p.lamp); p.lamp.visible = UI.placeLit(p); if (p.lamp.visible) p.tag.classList.add('lit');   /* 다 마친 건물에 불 */
     placeV.push(p);
   }
   const at = id => world.places.find(p => p.id === id);
@@ -366,16 +366,44 @@ function buildRoom(p, keepPos) {
     const L = ART.A.lectern(s.book.kind, s.book.state), m = sprite(sc, cache, L.img, L.ax, L.ay, s.x, s.z, { haze: false, grad: .1 }); shadowOf(sc, m, H);
     if (s.book.state === 'empty') m.material.uniforms.tint.value.set(.86, .86, .92, 1);
     const g = s.book.state === 'ready' ? glow(sc, s.x, s.z, 22, 54, KCOL[s.book.kind], .5, { haze: false }) : null; if (g) r.glows.push(g);
-    r.slots.push({ ...s, m, g, tag: tag(`<small>${esc(W.kinds[s.book.kind].name)}</small>${esc(s.book.title)}`, 'mini s-' + s.book.state) });
+    r.slots.push({ ...s, m, g, tag: tag(`<i class="n">${s.n}</i><span>${esc(s.book.title)}</span>`, 'mini step') });
   });
   if (p.keeper?.name) { const k = r.keeper = actor(sc, SPR.sheet(SPR.npc({ ...(KEEPER[p.id] || {}), name: p.keeper.name })), R.keeper[0], R.keeper[1], H); k.sync(); k.tag = tag(esc(p.keeper.name), 'mini'); }
   const P = r.player = actor(sc, SPR.look(save.look || {}), keepPos ? keepPos[0] : R.enter[0], keepPos ? keepPos[1] : R.enter[1], H); P.dir = 'u'; P.sync();
+  r.lit = UI.placeLit(p); questTick();
   return r;
 }
+/* ── 한 회의 탐험: 차례·다음 책·불 켜기 ── */
+const nextMark = tag('<i></i>', 'nextmark');
+const keeperSheet = p => SPR.sheet(SPR.npc({ ...(KEEPER[p.id] || {}), name: p.keeper.name }));
+const stepVerb = b => b.state !== 'ready' ? '살펴보기' : b.kind === 'lock' ? '풀기' : b.kind === 'note' ? '쓰기' : b.open?.type === 'video' ? '보기' : '펼치기';
+function questTick() {
+  const r = room; if (!r) return; const p = r.place; let now = null;
+  for (const s of r.slots) {
+    s.state = s.book.state !== 'ready' || s.book.kind === 'guide' ? 'planned' : UI.stepDone(p, s.idx) ? 'done' : !now ? (now = s, 'now') : 'todo';
+    s.tag.className = 'tag mini step s-' + s.state + (s.tag.classList.contains('off') ? ' off' : '');
+    if (s.g) s.g.userData.a = s.state === 'now' ? .78 : s.state === 'done' ? .16 : .38;
+  }
+  r.now = now;
+  UI.quest({ keeper: p.keeper?.name, riddle: p.riddle, date: `${p.no} · ${p.date}`, lit: UI.placeLit(p), items: r.slots.map(s => ({ n: s.n, kind: s.book.kind, title: s.book.title, state: s.state })) });
+  const lit = UI.placeLit(p);
+  if (lit && !r.lit) {   /* 방금 다 마쳤다 */
+    r.lit = true; p.tag.classList.add('lit'); if (p.lamp) p.lamp.visible = true;
+    setTimeout(() => { UI.banner('건물에 불이 켜졌어요', p.name); if (r.keeper) r.keeper.waveT = 1.6; }, 350);
+  }
+}
+function openStep(s) {
+  const r = room; if (!r) return; keys.clear(); const p = r.place, b = s.book, o = b.open, id = p.id + ':' + s.idx;
+  if (b.state === 'ready' && o && (o.type === 'page' || o.type === 'video')) { UI.store.set('seen', id, 1); UI.view(b.title, o.src, o.type === 'video'); }
+  else if (b.state === 'ready' && o?.type === 'link') { UI.store.set('seen', id, 1); window.open(o.url, '_blank', 'noopener'); questTick(); }
+  else UI.book(p, b);
+}
+UI.on.closed = () => { if (room) questTick(); };
+UI.on.step = i => { const s = room?.slots[i]; if (s) openStep(s); };
 function dropRoom() {
   if (!room) return; const r = room; room = null; U.nl.value = 0; U.amb.value.set(1, 1, 1);
   r.scene.traverse(o => { if (o.material) { const u = o.material.uniforms; if (u?.map?.value && ![GLOW.tex, SHAFT.tex, WHITE.tex].includes(u.map.value)) u.map.value.dispose(); o.material.dispose(); } if (o.geometry && o.geometry !== QUAD && !o.userData.keepGeo) o.geometry.dispose(); });
-  for (const s of r.slots) s.tag.remove(); r.keeper?.tag.remove();
+  for (const s of r.slots) s.tag.remove(); r.keeper?.tag.remove(); UI.quest(null); nextMark.classList.add('off');
 }
 const canIn = (x, y) => { const R = room.R; if (x < 9 || x > R.W - 9 || y < 15 || y > R.D - 2) return false; if (R.props.some(o => Math.hypot(x - o.x, (y - o.z) * 1.4) < o.r + 4)) return false; if (room.slots.some(s => Math.abs(x - s.x) < 11 && y > s.z - 7 && y < s.z + 4)) return false; const k = room.keeper; return !(k && Math.hypot(x - k.x, (y - k.y) * 1.5) < 10); };
 
@@ -415,8 +443,9 @@ const faceTo = (a, P) => { const A = axes(), ex = P.x - a.x, ey = P.y - a.y, dx 
 async function enter(p) {
   lock = true; keys.clear(); await UI.fade(true);
   buildRoom(p); body.classList.add('inside'); camIn(true); UI.where(`${p.no} · ${p.date}`, p.name);
-  UI.store.set('visited', p.id, 1); p.tag.classList.add('lit');
+  const first = !UI.store.get('visited', p.id); UI.store.set('visited', p.id, 1);
   await UI.fade(false); lock = false;
+  if (first && p.keeper?.name) setTimeout(() => { if (room?.place === p && !UI.busy) { room.keeper && (room.keeper.waveT = 1.3); say(p.keeper.name, p.keeper.line + (UI.tasks(p).length ? '' : ' 이곳 자료는 수업 날 열린다네.'), keeperSheet(p)); } }, 450);
 }
 async function leave() {
   if (!room || lock) return; lock = true; keys.clear(); const p = room.place; await UI.fade(true);
@@ -535,10 +564,11 @@ function frameIn(dt, t) {
   r.motes.update(dt);
   let best = null, bd = 1e9;
   for (const s of r.slots) {
-    const d = Math.hypot(P.x - s.x, (P.y - s.z - 6) * 1.2); putTag(s.tag, s.x, 33, s.z, d < 44 || innerWidth / cam.zoom > 300);
+    const d = Math.hypot(P.x - s.x, (P.y - s.z - 6) * 1.2); putTag(s.tag, s.x, 33, s.z, !UI.saying); s.tag.classList.toggle('short', s !== r.now && d > 26);   /* 번호만: 지금 할 책·가까운 책은 제목까지 */
     if (s.g) s.g.material.uniforms.box.value.y = 22 - 27 + Math.sin(t * 2 + s.x) * 1.2;
-    if (d < 19 && d < bd) { bd = d; const st = s.book.state; best = { key: 'b' + s.x + s.z, x: s.x, h: 40, y: s.z, prompt: { kicker: `${W.kinds[s.book.kind].name} · ${st === 'ready' ? '펼친 책' : st === 'planned' ? '덮인 책' : '빈 받침'}`, title: s.book.title, btn: st === 'ready' ? '펼치기' : '살펴보기' }, go: () => { keys.clear(); UI.book(r.place, s.book); } }; }
+    if (d < 19 && d < bd) { bd = d; const st = s.book.state; best = { key: 'b' + s.x + s.z + s.state, x: s.x, h: 40, y: s.z, prompt: { kicker: `${s.n}번째 · ${W.kinds[s.book.kind].name}${s.state === 'done' ? ' · 마침 ✓' : s.state === 'planned' ? (st === 'planned' ? ' · 덮인 책' : st === 'empty' ? ' · 빈 받침' : '') : ''}`, title: s.book.title, btn: stepVerb(s.book) }, go: () => openStep(s) }; }
   }
+  putTag(nextMark, r.now?.x || 0, 50 + Math.abs(Math.sin(t * 3)) * 3, r.now?.z || 0, !!r.now && !UI.saying && !(best && best.go && r.now && best.key.startsWith('b' + r.now.x + r.now.z)));
   const k = r.keeper;
   if (k) { const d = Math.hypot(P.x - k.x, P.y - k.y); k.aim = d < 44 ? Math.atan2(P.x - k.x, P.y - k.y) : 0; if (d < 40 && !k.near && t - (k.waved || -99) > 20) { k.waveT = 1.3; k.waved = t; } k.near = d < 40; greet(k, r.place.keeper.name); k.idle(dt, faceTo(k, P)); putTag(k.tag, k.x, HEAD, k.y, true); if (d < 26 && d < bd + 4) best = { key: 'k', x: k.x, h: HEAD + 8, y: k.y, prompt: { kicker: '이곳을 지키는 사람', title: r.place.keeper.name, btn: '말 걸기' }, go: () => say(r.place.keeper.name, r.place.keeper.line, SPR.sheet(SPR.npc({ ...(KEEPER[r.place.id] || {}), name: r.place.keeper.name }))) }; }
   if (!best && P.y > R.D - 16 && Math.abs(P.x - R.W / 2) < 20) best = { key: 'x', x: R.W / 2, h: 8, y: R.D - 2, prompt: { kicker: r.place.name, title: '밖으로 나가기', btn: '나가기' }, go: leave };
