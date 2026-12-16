@@ -307,7 +307,7 @@ void main() {
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = vec4(c, tint.a);
 }`;
-  const LIGHT = new THREE.Vector3(-.45, .8, .55).normalize();
+  const LIGHT = new THREE.Vector3(-.62, .78, .12).normalize();   /* 볕은 왼쪽 위에서: 지도 그림자(오른쪽·앞으로 눕는)와 같은 쪽 */
   /* 모형 하나: 지도 위 (x, 0, y·KZ) 에 서고, uniforms 로 움직인다 */
   function model(spec, size) {
     const geo = spec.job || spec.critter ? critterGeometry(spec) : spec.cushion ? cushion(spec) : spec.chibi ? CHIBI.geometry(spec) : geometry(spec); if (!geo) return null; const ch = !!geo.userData.chibi, cu = !!spec.cushion, M = geo.userData.maps;

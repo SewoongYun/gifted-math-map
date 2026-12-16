@@ -22,10 +22,10 @@ body.turning #gl { cursor: grabbing; }
 .fx { position: fixed; left: 0; right: 0; pointer-events: none; }
 .fx.grade { inset: 0; background: linear-gradient(160deg, rgba(255, 214, 140, .22), rgba(255, 190, 150, .04) 45%, rgba(90, 80, 170, .16)); mix-blend-mode: soft-light; }
 .fx.vignette { inset: 0; background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(34, 22, 44, .34)); }
-.fx.dof { height: 34%; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
-.fx.dof.far { top: 0; height: 17%; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); -webkit-mask-image: linear-gradient(#000 20%, transparent); mask-image: linear-gradient(#000 20%, transparent); }
+.fx.dof { height: 26%; backdrop-filter: blur(1.2px); -webkit-backdrop-filter: blur(1.2px); }
+.fx.dof.far { top: 0; height: 14%; backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); -webkit-mask-image: linear-gradient(#000 20%, transparent); mask-image: linear-gradient(#000 20%, transparent); }
 .fx.dof.top { top: 0; -webkit-mask-image: linear-gradient(#000 10%, transparent); mask-image: linear-gradient(#000 10%, transparent); }
-.fx.dof.bot { bottom: 0; height: 20%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); -webkit-mask-image: linear-gradient(transparent, #000 90%); mask-image: linear-gradient(transparent, #000 90%); }
+.fx.dof.bot { bottom: 0; height: 12%; backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); -webkit-mask-image: linear-gradient(transparent, #000 90%); mask-image: linear-gradient(transparent, #000 90%); }
 body.lite .fx.dof { display: none; }
 body.inside .fx.dof.top, body.inside .fx.dof.far { display: none; }
 #fade { position: fixed; inset: 0; background: #1b141d; opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 60; }
@@ -347,3 +347,4 @@ body.touch .hud nav .moves kbd { display: none; }
   .hud nav .moves { order: 2; flex-basis: 100%; justify-content: flex-end; margin: 0; gap: 4px; }
   .who b { font-size: 16px; } .who small { font-size: 12px; }
 }
+.where b { white-space: nowrap; }

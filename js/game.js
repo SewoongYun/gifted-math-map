@@ -68,7 +68,8 @@ void main() {
     #else
       vec3 a0 = modelMatrix[3].xyz; wp.xyz = bend(a0) + (wp.xyz - a0);
     #endif
-    wp.x += sway * position.y * position.y * sin(time * 1.5 + modelMatrix[3].x * .13 + modelMatrix[3].z * .07);
+    float ph = modelMatrix[3].x * .13 + modelMatrix[3].z * .07, gust = .7 + .45 * sin(time * .37 + modelMatrix[3].x * .004 + modelMatrix[3].z * .002);   /* 바람: 세졌다 약해졌다 */
+    wp.x += sway * gust * position.y * position.y * (sin(time * 1.5 + ph) + .3 * sin(time * 3.7 + ph * 2.));
   #else
     vec4 wp = modelMatrix * vec4(position, 1.); wp.xyz = bend(wp.xyz);
   #endif
@@ -120,6 +121,7 @@ function mat(t, o = {}) {
       map2: { value: o.map2 || t.tex }, mixk: { value: 0 }, sea: { value: v3(SEA) }
     }
   });
+  if (o.lay) m.side = THREE.DoubleSide;   /* 땅에 눕힌 그림은 위에서 보면 뒤집혀 있어 양면으로 */
   if (o.add) { m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; }
   return m;
 }
@@ -156,10 +158,14 @@ function actor(scene, sheet, x, y, o = {}) {
   const voxel = s => { const v = s.vox && VOX?.model(s.vox, s.vox.size); if (!v) return null; if (o.haze === false) v.material.uniforms.haze = U.zero; scene.add(v); return v; };
   let vx = voxel(sheet); mesh.visible = !vx;
   /* 입체 모형은 발밑에 둥근 그림자(앞모습 그림자는 몸을 돌리면 어색해서) */
-  const blob = mat(GLOW, { lay: true, sh: [0, 1], haze: o.haze }); blob.uniforms.box.value.set(-8, -3.6, 16, 7.2); blob.uniforms.solid.value.set(...SHADE, 1); blob.uniforms.tint.value.w = .5;
+  const blob = mat(GLOW, { lay: true, sh: [0, 1], haze: o.haze }); blob.uniforms.box.value.set(-8, -3.6, 16, 7.2); blob.uniforms.solid.value.set(...SHADE, 1); blob.uniforms.tint.value.w = .42; blob.uniforms.box.value.set(-7, -3, 14, 6);
   const bq = quad(scene, blob, x, y, -5000); bq.visible = !!vx; sh.visible = !vx;
+  /* 볕에 눕는 그림자: 지도의 다른 그림자처럼 오른쪽·앞으로 비스듬히 */
+  const cast = mat(GLOW, { lay: true, sh: [MAP.SHX, MAP.SHZ], haze: o.haze }); cast.uniforms.solid.value.set(...SHADE, 1); cast.uniforms.tint.value.w = .55;
+  const cq = quad(scene, cast, x, y, -5001); cq.visible = !!vx; const castBox = () => { const H = (vx?.geometry.userData.h || 3.5) * (vx?.material.uniforms.vs.value || 10) * .9; cast.uniforms.box.value.set(-11, -H * .12, 22, H * 1.15); };
+  castBox();
   const a = {
-    mesh, sh, x, y, dir: 'd', walk: 0, blinkT: 2 + Math.random() * 3,
+    mesh, sh, x, y, dir: 'd', walk: 0, blinkT: 2 + Math.random() * 3, shadows: [bq, cq],
     /* 몸을 돌릴 때(왼쪽 ↔ 다른 쪽) 종이 인형처럼 납작해졌다가 반대로 펴진다 */
     pose(dir, f, blink) {
       const now = performance.now() / 1000;
@@ -212,8 +218,8 @@ function actor(scene, sheet, x, y, o = {}) {
       u.roll.value = .06 * A * sn; u.lean.value = .08 * A;
       u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - A);
     },
-    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); bq.position.copy(mesh.position); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; if (vx.userData.hull) vx.userData.hull.renderOrder = mesh.renderOrder + .45; } },
-    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); vx.userData.hull?.material.dispose(); } vx = voxel(s); mesh.visible = !vx; bq.visible = !!vx; sh.visible = !vx; a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
+    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); bq.position.copy(mesh.position); cq.position.copy(mesh.position); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; if (vx.userData.hull) vx.userData.hull.renderOrder = mesh.renderOrder + .45; } },
+    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); vx.userData.hull?.material.dispose(); } vx = voxel(s); mesh.visible = !vx; bq.visible = cq.visible = !!vx; sh.visible = !vx; castBox(); a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
     idle(dt, dir) { a.blinkT -= dt; if (a.blinkT < -.13) a.blinkT = 2 + Math.random() * 3.5; a.pose(dir, 0, a.blinkT < 0); }
   };
   return a;
@@ -236,6 +242,30 @@ function pool(scene, n, img, o = {}) {
     clear() { for (const it of items) { it.life = 0; it.mesh.visible = false; } }
   };
 }
+/* 섬의 작은 움직임: 풀밭 위 나비, 바다 위 갈매기, 가을 섬의 낙엽 */
+const BUTTER = PX.make(5, 4, P => P.r(0, 0, 2, 3, '#fff').r(3, 0, 2, 3, '#fff').r(2, 1, 1, 3, '#6b5a5a'));
+const GULL = PX.make(9, 4, P => P.p(0, 0, '#9aa3ad').r(1, 1, 2, 1, '#fff').r(3, 2, 3, 1, '#fff').p(4, 3, '#f2b632').r(6, 1, 2, 1, '#fff').p(8, 0, '#9aa3ad'));
+const LEAF = PX.make(3, 2, P => P.r(0, 0, 2, 1, '#fff').r(1, 1, 2, 1, '#fff'));
+const BCOL = ['#fff6c8', '#ffd1e6', '#cfe8ff', '#ffe08a', '#f7f7ff'].map(v3), LCOL = ['#e0a84a', '#d98a45', '#c9b04a', '#e8c25a'].map(v3);
+function life(scene) {
+  const mk = (img, n, ob, k = 1) => { const t = plain(padded(img)); return Array.from({ length: n }, () => { const m = quad(scene, mat(t), 0, 0, 0); m.userData.ob = ob; m.visible = false; return { m, u: m.material.uniforms, t: 0, w: (img.width + 2) * k, h: (img.height + 2) * k }; }); };
+  const B = mk(BUTTER, 8, 3, 2.6), Gl = mk(GULL, 4, 400, 1.8), L = mk(LEAF, 14, 3, 2.8);
+  let bT = 0, gT = 2, lT = 0;
+  const put = (it, x, y, h, sx, a) => { it.m.position.set(x, 0, y * KZ); it.u.box.value.set(-it.w / 2 * sx, h, it.w * sx, it.h); it.u.tint.value.w = a; };
+  return {
+    update(dt, t, hw, hh) {
+      if ((bT -= dt) < 0) { bT = 1.2; const it = B.find(i => i.t <= 0); if (it) { const x = cam.x + (Math.random() - .5) * hw * 1.6, y = cam.y + (Math.random() - .5) * hh * 1.4; if (world.T[(y | 0) * MW + (x | 0)] === 2) { Object.assign(it, { t: 7 + Math.random() * 6, x, y, vx: (Math.random() - .5) * 14, vy: (Math.random() - .5) * 8, ph: Math.random() * 9 }); it.max = it.t; it.m.visible = true; it.u.tint.value.set(...BCOL[Math.random() * BCOL.length | 0].toArray(), 0); } } }
+      if ((gT -= dt) < 0) { gT = 5 + Math.random() * 6; const it = Gl.find(i => i.t <= 0); if (it) { const d = Math.random() < .5 ? -1 : 1; Object.assign(it, { t: 22, max: 22, x: cam.x - d * (hw + 60), y: cam.y + (Math.random() - .7) * hh, vx: d * (16 + Math.random() * 8), vy: (Math.random() - .5) * 4, ph: Math.random() * 9, hgt: 70 + Math.random() * 30 }); it.m.visible = true; it.u.tint.value.set(1, 1, 1, 0); } }
+      if ((lT -= dt) < 0) { lT = .35; const trees = objsV.filter(v => v.fall && v.m.visible); const v = trees[Math.random() * trees.length | 0], it = L.find(i => i.t <= 0); if (v && it) { const h0 = v.h * (.45 + Math.random() * .3); Object.assign(it, { t: h0 / 7 + 1.5, x: v.x + (Math.random() < .5 ? -1 : 1) * (10 + Math.random() * 16), y: v.y + 2, hgt: h0, vx: 4 + Math.random() * 4, ph: Math.random() * 9 }); it.max = it.t; it.m.visible = true; it.u.tint.value.set(...LCOL[Math.random() * LCOL.length | 0].toArray(), 0); } }
+      for (const it of B) { if (it.t <= 0) continue; it.t -= dt; if (it.t <= 0) { it.m.visible = false; continue; } it.x += (it.vx + Math.sin(t * 2.3 + it.ph) * 12) * dt; it.y += (it.vy + Math.cos(t * 1.7 + it.ph) * 7) * dt;
+        const k = it.t / it.max, a = Math.min(1, (1 - k) * 4, k * 4); put(it, it.x, it.y, 5 + Math.abs(Math.sin(t * 3.1 + it.ph)) * 6, .25 + .75 * Math.abs(Math.sin(t * 17 + it.ph)), a); }
+      for (const it of Gl) { if (it.t <= 0) continue; it.t -= dt; if (it.t <= 0 || Math.abs(it.x - cam.x) > hw * 2 + 140) { it.t = 0; it.m.visible = false; continue; } it.x += it.vx * dt; it.y += it.vy * dt;
+        const fl = Math.sin(t * 7 + it.ph); put(it, it.x, it.y, it.hgt + Math.sin(t * .8 + it.ph) * 4, 1, Math.min(.95, (22 - it.t) * .8)); it.u.box.value.w = it.h * (.55 + .45 * fl); if (it.vx < 0) { it.u.box.value.x *= -1; it.u.box.value.z *= -1; } }
+      for (const it of L) { if (it.t <= 0) continue; it.t -= dt; it.hgt = Math.max(0, it.hgt - 7 * dt); if (it.t <= 0) { it.m.visible = false; continue; } it.x += (it.vx + Math.sin(t * 3 + it.ph) * 10) * dt;
+        put(it, it.x, it.y, it.hgt, Math.cos(t * 6 + it.ph), Math.min(1, it.t, (it.max - it.t) * 3)); }
+    }
+  };
+}
 const groundPlane = (scene, m, w, d, order) => { const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d * KZ).rotateX(-Math.PI / 2), m); g.position.set(w / 2, 0, d * KZ / 2); g.renderOrder = order; g.frustumCulled = false; scene.add(g); return g; };
 
 /* ── 이름표 ── */
@@ -247,7 +277,7 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 const mark = document.createElement('i'); mark.className = 'mark off'; labels.appendChild(mark);
 
 /* ══ 바깥: 섬 ══ */
-let world, out, ground, objsV = [], fades = [], placeV = [], folk = [], glows = [], smoke, dust, emitters = [], clouds, player;
+let world, out, ground, objsV = [], fades = [], placeV = [], folk = [], glows = [], smoke, dust, emitters = [], clouds, player, alive;
 const outCache = new Map();
 function buildWorld() {
   world = MAP.build(W); out = new THREE.Scene(); out.background = new THREE.Color(SEA);
@@ -266,9 +296,9 @@ function buildWorld() {
 
   for (const o of world.objs) {
     const ik = o.img.k || 1, IH = o.img.height * ik, IW = o.img.width * ik, tree = o.kind === 'tree', tall = IH > 40;
-    const m = sprite(out, outCache, o.img, o.ax, o.ay, o.x, o.y, { sway: tree ? 1.5 : o.kind === 'bush' ? .5 : 0, grad: tall ? .16 : .06, wall: o.wall });
+    const m = sprite(out, outCache, o.img, o.ax, o.ay, o.x, o.y, { sway: tree ? 2.2 : o.kind === 'bush' ? .9 : o.kind === 'reed' ? 1.6 : o.kind === 'flag' ? 1.2 : 0, grad: tall ? .16 : .06, wall: o.wall });
     if (o.wall) { m.userData.ox = IW / 2; m.material.side = THREE.DoubleSide; }
-    const v = { m, x: o.wall ? o.x + IW / 2 : o.x, y: o.y, h: IH, bob: o.bob }; objsV.push(v);
+    const v = { m, x: o.wall ? o.x + IW / 2 : o.x, y: o.y, h: IH, bob: o.bob, fall: tree && world.isleAt(o.x, o.y) === 'three' }; objsV.push(v);
     if (tall && !o.front) fades.push({ ...v, x0: o.x - o.ax, x1: o.x - o.ax + IW, u: m.material.uniforms.tint.value, a: 1 });
     if (o.place) { const p = world.places.find(q => q.id === o.place); p.mesh = m; if (!isOpen(p)) m.material.uniforms.tint.value.set(.74, .78, .9, 1); }
     if (o.kind === 'lamp') glows.push(glow(out, o.x + (o.gx || 0), o.y, o.gh || 28, 46, '#ffd27a', .5));
@@ -290,7 +320,7 @@ function buildWorld() {
   emitters.push(...world.smoke);
   /* 세로 다리의 난간: 진짜로 깊이 방향으로 선 벽 */
   for (const r of world.rails) { const img = ART.A.bridge(r.len).rail, m = mat(texOf(img, outCache), { sprite: false }); m.side = THREE.DoubleSide; const q = new THREE.Mesh(new THREE.PlaneGeometry(r.len * KZ, (img.height + 2) * KY).rotateY(Math.PI / 2), m); q.position.set(r.x, (img.height / 2) * KY, (r.y0 + r.len / 2) * KZ); q.renderOrder = r.y0 - 1; q.userData.ob = -1; q.userData.oy = r.y0 - q.position.z / KZ; q.frustumCulled = false; out.add(q); }
-  smoke = pool(out, 26, PUFF, {}); dust = pool(out, 10, PUFF, {});
+  smoke = pool(out, 26, PUFF, {}); dust = pool(out, 10, PUFF, {}); alive = life(out);
   /* 주민 */
   for (const f of W.folk) { const a = actor(out, SPR.sheet(SPR.npc(f)), f.at[0], f.at[1]); a.sync(); a.info = f; a.tag = tag(esc(f.name), 'mini'); folk.push(a); }
   player = actor(out, SPR.look(save.look || {}), world.start[0], world.start[1]); player.sync();
@@ -404,17 +434,20 @@ function turn(dt) {
   else if (!drag) cam.spin *= Math.exp(-dt * 3.2);
   if (!drag) cam.user += cam.spin * dt;
   if (Math.abs(cam.spin) < .002) cam.spin = 0;
+  /* 그림은 남쪽에서 그린 것이라, 너무 돌리면 종이 인형처럼 보인다: 좌우로 조금만, 넘으면 고무줄처럼 돌아온다 */
+  if (!drag && Math.abs(cam.user) > YAWMAX) { cam.user += (Math.sign(cam.user) * YAWMAX - cam.user) * ease(dt, 6); if (Math.sign(cam.spin) === Math.sign(cam.user)) cam.spin = 0; }
 }
+const YAWMAX = .5;
 let drag = null;
 $('#gl').addEventListener('pointerdown', e => { if (UI.busy || room) return; drag = { id: e.pointerId, x: e.clientX, t: performance.now(), v: 0 }; cam.spin = 0; $('#gl').setPointerCapture(e.pointerId); body.classList.add('turning'); });
-$('#gl').addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const now = performance.now(), dx = e.clientX - drag.x, a = -dx * Math.PI / Math.max(600, innerWidth * .9); cam.user += a; const dt = Math.max(1, now - drag.t) / 1000; drag.v = drag.v * .5 + (a / dt) * .5; drag.x = e.clientX; drag.t = now; });
+$('#gl').addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const now = performance.now(), dx = e.clientX - drag.x, over = Math.max(0, Math.abs(cam.user) - YAWMAX), a = -dx * Math.PI / Math.max(600, innerWidth * .9) * (Math.sign(-dx) === Math.sign(cam.user) ? 1 / (1 + over * 8) : 1); cam.user += a; const dt = Math.max(1, now - drag.t) / 1000; drag.v = drag.v * .5 + (a / dt) * .5; drag.x = e.clientX; drag.t = now; });
 const dragEnd = e => { if (!drag || e.pointerId !== drag.id) return; cam.spin = performance.now() - drag.t < 90 ? clamp(drag.v, -4, 4) : 0; drag = null; body.classList.remove('turning'); };
 $('#gl').addEventListener('pointerup', dragEnd); $('#gl').addEventListener('pointercancel', dragEnd);
 const isTouch = () => body.classList.contains('touch');
 const zoomOut = () => clamp(Math.min(innerWidth / 400, innerHeight / 250), 2, 3.4);
 const zoomIn = () => Math.min(innerHeight / 264, 4, Math.max(2, innerWidth / 150));
 function placeCam() {
-  const d = innerHeight / cam.zoom / 2 / Math.tan(FOV * Math.PI / 360), cp = Math.cos(PITCH), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw); U.camD.value = d; U.face.value.set(cy, -sy);
+  const d = innerHeight / cam.zoom / 2 / Math.tan(FOV * Math.PI / 360), cp = Math.cos(PITCH), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw); U.camD.value = d; U.face.value.set(Math.cos(cam.yaw * .5), -Math.sin(cam.yaw * .5));
   camera.position.set(cam.x + d * cp * sy, d * Math.sin(PITCH), cam.y * KZ + d * cp * cy); camera.lookAt(cam.x, 0, cam.y * KZ); U.warp.value.set(cam.x, cam.y, cam.yaw);
 }
 function camIn(snap, dt = 0) {
@@ -438,7 +471,7 @@ function frameOut(dt, t) {
     cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.zoom += (z - cam.zoom) * ease(dt, 2.2); cam.yaw += (cam.user + Math.sin(t * .23) * .012 - cam.yaw) * ease(dt, drag ? 18 : 7);
     if ((saveT += dt) > 2) { saveT = 0; save.pos = [Math.round(P.x), Math.round(P.y)]; persist(); }
   } else { /* 첫 화면: 섬 위를 천천히 떠돈다 */
-    const k = ease(dt, .8); cam.x += (768 + Math.cos(t * .06) * 330 - cam.x) * k; cam.y += (610 + Math.sin(t * .083) * 190 - cam.y) * k; cam.zoom += (clamp(innerWidth / 760, 1.1, 1.9) - cam.zoom) * k; cam.user += dt * .05; cam.yaw += (cam.user - cam.yaw) * ease(dt, 3); P.idle(dt, 'd');
+    const k = ease(dt, .8); cam.x += (768 + Math.cos(t * .06) * 330 - cam.x) * k; cam.y += (610 + Math.sin(t * .083) * 190 - cam.y) * k; cam.zoom += (clamp(innerWidth / 760, 1.1, 1.9) - cam.zoom) * k; cam.user = Math.sin(t * .07) * .4; cam.yaw += (cam.user - cam.yaw) * ease(dt, 3); P.idle(dt, 'd');
   }
   placeCam();
   const hw = innerWidth / cam.zoom / 2, hh = innerHeight / cam.zoom / 2;
@@ -450,7 +483,7 @@ function frameOut(dt, t) {
   clouds.visible = !save.lite;
   if (!save.lite) {
     if ((smokeT -= dt) < 0) { smokeT = .42; for (const [x, y, h] of emitters) if (Math.abs(x - cam.x) < hw + 80) smoke.spawn({ x: x + Math.random() * 2, y, h, vh: 9, vx: 3.5, wob: 3, life: 3.6, s0: 5, s1: 15, a: .6, col: WARM }); }
-    smoke.update(dt); dust.update(dt);
+    smoke.update(dt); dust.update(dt); alive.update(dt, t, hw, hh);
   }
   /* 주민 · 이름표 · 다가간 것 */
   let best = null, bd = 1e9;
@@ -542,6 +575,6 @@ body.classList.toggle('lite', !!save.lite); resize();
     if (window.ASSETS?.IMG) try { paintPortraits(window.ASSETS.IMG); } catch (e) { console.warn('초상 그림', e); }   /* 직업 고르기·초상도 동물로 */
     buildWorld(); placeCam(); requestAnimationFrame(tick);
     $('#loading').classList.add('done'); UI.fade(false); UI.showTitle(save.look ? { look: save.look, me: save.me } : null);
-    window.GAME = { world, cam, get player() { return room ? room.player : player; }, get room() { return room; }, travel, enter, leave, renderer, save: () => save };
+    window.GAME = { world, cam, get player() { return room ? room.player : player; }, get room() { return room; }, get scene() { return room ? room.scene : out; }, get alive() { return alive; }, travel, enter, leave, renderer, save: () => save };
   } catch (e) { console.error(e); $('#loading').innerHTML = '<b>섬을 그리지 못했어요. 새로 고쳐 주세요.</b>'; }
 }, 30)));

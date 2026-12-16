@@ -54,7 +54,7 @@
     const T = new Uint8Array(N);
     for (let y = 0, i = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) {
       if (!land[i]) continue;
-      const wx = Math.round((noise(x / 11, y / 11, 5) - .5) * 5), wy = Math.round((noise(x / 11, y / 11, 6) - .5) * 5);
+      const wx = Math.round((noise(x / 11, y / 11, 5) - .5) * 6 + (noise(x / 3.5, y / 3.5, 7) - .5) * 3), wy = Math.round((noise(x / 11, y / 11, 6) - .5) * 6 + (noise(x / 3.5, y / 3.5, 9) - .5) * 3);
       const j = Math.min(MH - 1, Math.max(0, y + wy)) * MW + Math.min(MW - 1, Math.max(0, x + wx)), d = dIn[i] / 3;
       if (plazaM[j] && d > 6) T[i] = 4; else if (pathM[j] && d > 3) T[i] = 3; else T[i] = d < 8 + noise(x / 30, y / 30, 3) * 7 ? 1 : 2;
     }
@@ -89,10 +89,20 @@
       } else if (t === 3) {
         const h = hash(x, y, 13); c = noise(x / 26, y / 26, 14) > .6 ? K.p1 : K.p0; if (h < .03) c = K.pS; else if (h > .988) c = K.pL;
         if (up === 2 || lf === 2 || up === 1 || lf === 1) c = K.pE; else if (dn === 2 || rt === 2 || dn === 1 || rt === 1) c = K.pE2;
+        /* 풀포기가 길 위로 넘어온다(위·옆 풀에서 2~3점) — 자로 자른 듯한 가장자리를 깨뜨린다 */
+        const G = GR[isle[i]], tuft = hash(x >> 1, y >> 1, 16), near2 = T[i - 2 * MW] === 2 || T[i - 2] === 2 || T[i + 2] === 2, near3 = T[i - 3 * MW] === 2;
+        if ((up === 2 || lf === 2 || rt === 2) && tuft < .55) c = tuft < .2 ? G[1] : G[0];
+        else if (near2 && tuft < .3) c = tuft < .12 ? K.gE2 : G[0];
+        else if (near3 && tuft < .12) c = K.pE;
+        else if (dn === 2 && tuft < .4) c = K.gE;
       } else {
         const row = Math.floor(y / 6), off = (row % 2) * 5, cx = (x + off) % 10, cy = y % 6, h = hash(Math.floor((x + off) / 10), row, 15);
         c = cx === 0 || cy === 0 ? K.cM : h > .7 ? K.c2 : h < .3 ? K.c1 : K.c0; if (cx === 1 && cy === 1) c = K.cH;
         if (up === 2 || lf === 2 || dn === 2 || rt === 2 || up === 1 || dn === 1) c = K.cE;
+        /* 가장자리 몇 줄의 돌은 군데군데 빠져 흙·풀이 보인다(돌 한 장 단위) */
+        const edge = T[i - 7 * MW] !== 4 || T[i + 7 * MW] !== 4 || T[i - 12] !== 4 || T[i + 12] !== 4;
+        if (edge && h < .34) { const g2 = hash(x, y, 17); c = cy === 0 || cx === 0 ? K.pE : g2 < .25 ? GR[isle[i]][2] : g2 < .7 ? K.p1 : K.p0; }
+        else if (edge && h < .44 && (cx === 0 || cy === 0 || cx === 9)) c = K.pE;
       }
       A[i] = c; B2[i] = c;
     }
