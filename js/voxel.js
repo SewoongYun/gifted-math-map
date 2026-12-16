@@ -222,7 +222,7 @@ export function makeVox(THREE, U, opt) {
   }
 
   const VS = `
-uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float shz; uniform float hipz; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob;
+uniform vec3 warp; uniform vec2 K; uniform float dz; uniform float tilt; uniform float shoulder; uniform float shz; uniform float hipz; uniform float arm; uniform float head; uniform float swing; uniform float drop; uniform float vs; uniform float hip; uniform float breathe; uniform float lean; uniform vec2 lift; uniform float roll; uniform float bob; uniform vec2 legA; uniform vec2 armA; uniform float wag; uniform float shx; uniform vec2 tailA; uniform vec2 tailP; uniform float grow;
 attribute vec3 color; attribute float part; attribute float face;
 varying vec3 vCol; varying vec3 vN; varying vec2 vQ; varying float vDepth; varying float vFace; varying float vNz;
 vec3 bend(vec3 w) {
@@ -233,18 +233,26 @@ vec3 bend(vec3 w) {
 vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 void main() {
   vec3 p = position, n = normal; p.z *= dz;
-  if (part > 2.5) {   /* 팔: 어깨 축으로, 같은 쪽 다리와 반대로 */
-    float a = part < 3.5 ? -arm : arm;
-    vec2 yz = rot(vec2(p.y - shoulder, p.z - shz), a); p.y = shoulder + yz.x; p.z = shz + yz.y; n.yz = rot(n.yz, a);
+  if (part > 4.5) {   /* 꼬리: 뿌리를 축으로 좌우(tailA.x)·위아래(tailA.y) */
+    vec2 xz = rot(vec2(p.x, p.z - tailP.y), tailA.x); p.x = xz.x; p.z = tailP.y + xz.y; n.xz = rot(n.xz, tailA.x);
+    vec2 yz = rot(vec2(p.y - tailP.x, p.z - tailP.y), tailA.y); p.y = tailP.x + yz.x; p.z = tailP.y + yz.y; n.yz = rot(n.yz, tailA.y);
     p.y = hip + (p.y - hip) * breathe;
-  } else if (part > .5) {   /* 다리: 엉덩이 축으로 앞뒤로 */
-    float a = part < 1.5 ? swing : -swing;
+  } else if (part > 2.5) {   /* 팔: 어깨 축으로 (armA.x 한쪽, armA.y 다른 쪽) */
+    float a = part < 3.5 ? armA.x : armA.y;
+    vec2 yz = rot(vec2(p.y - shoulder, p.z - shz), a); p.y = shoulder + yz.x; p.z = shz + yz.y; n.yz = rot(n.yz, a);
+    if (part > 3.5) { vec2 xy = rot(vec2(p.x - shx, p.y - shoulder), wag); p.x = shx + xy.x; p.y = shoulder + xy.y; n.xy = rot(n.xy, wag); }   /* 인사: 손을 좌우로 흔든다 */
+    p.y = hip + (p.y - hip) * breathe;
+  } else if (part > .5) {   /* 다리: 엉덩이 축으로 (legA.x 한쪽, legA.y 다른 쪽) */
+    float a = part < 1.5 ? legA.x : legA.y;
     vec2 yz = rot(vec2(p.y - hip, p.z - hipz), a); p.y = hip + yz.x; p.z = hipz + yz.y; n.yz = rot(n.yz, a);
     p.y += part < 1.5 ? lift.x : lift.y;   /* 앞으로 나가는 발은 살짝 든다 */
   } else { p.y = hip + (p.y - hip) * breathe; }
   p.y += bob - drop;
   p.xy = rot(p.xy, roll); n.xy = rot(n.xy, roll);   /* 디딘 발 쪽으로 몸이 살짝 기운다 */
   vec2 lz = rot(vec2(p.y, p.z), -lean); p.y = lz.x; p.z = lz.y; n.yz = rot(n.yz, -lean);   /* 걸을 때 살짝 앞으로 */
+#ifdef HULL
+  p += normalize(n) * grow;   /* 윤곽선: 조금 부풀린 뒷면을 어둡게 */
+#endif
   p *= vs;
   vec2 f = vec2(sin(head), cos(head)), r = vec2(cos(head), -sin(head));
   vec2 off = p.x * r + p.z * f;
@@ -263,9 +271,19 @@ void main() {
   vec3 n = normalize(vN);
   float l = max(dot(n, light), 0.);
   float sh = .78 + .4 * l + .06 * max(n.y, 0.);   /* 앞면은 그림 색 그대로 */
-  sh = mix(sh, (l > .5 ? 1.1 : l > .12 ? .95 : .78) + .05 * max(n.y, 0.), toon);   /* 꼬마 인형: 빛을 세 단계로 또렷하게 */
-  /* 큐브 가장자리 줄: 큐브가 화면에서 충분히 클 때만 살짝 */
+  sh = mix(sh, (l > .5 ? 1.1 : l > .12 ? .95 : .78) + .05 * max(n.y, 0.), toon);   /* 동물 인형: 빛을 세 단계로 또렷하게 */
   vec3 c = vCol * sh * tint.rgb;
+  c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
+  gl_FragColor = vec4(c, tint.a);
+}`;
+
+  /* 윤곽선 색: 그 자리 색을 아주 어둡게(도트 그림의 테두리처럼) */
+  const FSH = `
+precision highp float;
+uniform float haze; uniform vec3 hazeCol; uniform float camD; uniform vec4 tint;
+varying vec3 vCol; varying float vDepth;
+void main() {
+  vec3 c = vCol * vec3(.3, .24, .28) * tint.rgb + vec3(.06, .04, .06);
   c = mix(c, hazeCol, haze * smoothstep(camD * .97, camD * 1.32, vDepth));
   gl_FragColor = vec4(c, tint.a);
 }`;
@@ -297,11 +315,15 @@ void main() {
     const m = new THREE.ShaderMaterial({
       vertexShader: VS, fragmentShader: cu ? FS2 : FS, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       uniforms: {
-        warp: U.warp, K: U.K, dz: { value: ch || cu ? 1 : DZ }, tilt: { value: cu ? .6 : ch ? .3 : TILT }, map: { value: M?.front || null }, sideMap: { value: M?.side || null }, backMap: { value: M?.back || null }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, shz: { value: geo.userData.shoulderZ || 0 }, hipz: { value: geo.userData.hipZ || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 },
+        warp: U.warp, K: U.K, dz: { value: ch || cu ? 1 : DZ }, tilt: { value: cu ? .6 : ch ? .3 : TILT }, map: { value: M?.front || null }, sideMap: { value: M?.side || null }, backMap: { value: M?.back || null }, toon: { value: ch ? 1 : 0 }, shoulder: { value: geo.userData.shoulder || 0 }, shz: { value: geo.userData.shoulderZ || 0 }, hipz: { value: geo.userData.hipZ || 0 }, arm: { value: 0 }, head: { value: 0 }, swing: { value: 0 }, drop: { value: 0 }, vs: { value: vs }, hip: { value: geo.userData.hip }, breathe: { value: 1 }, lean: { value: 0 }, lift: { value: new THREE.Vector2() }, roll: { value: 0 }, bob: { value: 0 }, legA: { value: new THREE.Vector2() }, armA: { value: new THREE.Vector2() }, wag: { value: 0 }, shx: { value: geo.userData.shoulderX || 0 }, tailA: { value: new THREE.Vector2() }, tailP: { value: new THREE.Vector2(...(geo.userData.tail || [0, 0])) }, grow: { value: .05 },
         light: { value: LIGHT }, haze: U.haze, hazeCol: U.hazeCol, camD: U.camD, tint: { value: new THREE.Vector4(1, 1, 1, 1) }
       }
     });
     const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.userData.ob = .5; mesh.userData.keepGeo = true;
+    if (geo.userData.crit) {   /* 동물 인형: 어두운 윤곽선(같은 움직임 값을 나눠 쓴다) */
+      const hm = new THREE.ShaderMaterial({ vertexShader: '#define HULL\n' + VS, fragmentShader: FSH, transparent: true, depthTest: true, depthWrite: true, side: THREE.BackSide, uniforms: m.uniforms });
+      const hull = new THREE.Mesh(geo, hm); hull.frustumCulled = false; hull.userData.keepGeo = true; mesh.add(hull); mesh.userData.hull = hull;
+    }
     return mesh;
   }
   return { model, geometry };

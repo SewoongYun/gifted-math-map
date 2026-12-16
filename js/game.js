@@ -10,7 +10,7 @@ const $ = s => document.querySelector(s), body = document.body;
 const PITCH = 43 * Math.PI / 180, FOV = 38, KY = 1 / Math.cos(PITCH), KZ = 1 / Math.sin(PITCH);
 const SEA = '#3a84b2', MW = MAP.W, MH = MAP.H;
 const v3 = h => { const [r, g, b] = PX.rgb(h); return new THREE.Vector3(r / 255, g / 255, b / 255); };
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (dt, k) => 1 - Math.exp(-dt * k);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (dt, k) => 1 - Math.exp(-dt * k), lerp = (a, b, k) => a + (b - a) * k;
 
 /* ── 기록: 이 기기에만 ── */
 const KEY = 'gifted-map:v1';
@@ -176,12 +176,30 @@ function actor(scene, sheet, x, y, o = {}) {
     move3d(dir, f, now) {
       const u = vx.material.uniforms, G = vx.geometry.userData, dt = Math.min(.1, now - (a.tv || now)), want = a.aim ?? (U.warp.value.z + HEADING[dir]);
       a.tv = now; if (a.head === undefined) a.head = want;
-      /* 도는 쪽은 가까운 쪽으로, 처음엔 빠르게 끝은 부드럽게(초당 최대 8 라디안) */
-      const d = ((want - a.head) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, stepA = d * ease(dt, 10);
-      a.head += Math.sign(stepA) * Math.min(Math.abs(stepA), 8 * dt);
+      /* 도는 쪽은 가까운 쪽으로, 처음엔 빠르게 끝은 부드럽게(초당 최대 9 라디안) */
+      const d = ((want - a.head) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, stepA = d * ease(dt, 12);
+      a.head += Math.sign(stepA) * Math.min(Math.abs(stepA), 9 * dt);
       if (f) a.stepT = now; a.amp = (a.amp || 0) + ((now - (a.stepT || 0) < .2 ? 1 : 0) - (a.amp || 0)) * ease(dt, 8);
       const ph = a.walk * Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph), A = a.amp, Z = G.h / 46;   /* Z: 모형 크기에 맞춘 들썩임 */
-      u.arm.value = .5 * A * sn;
+      u.head.value = a.head;
+      if (G.crit) {
+        /* 수학 월드 동물처럼: 깡충깡충(두 다리를 거의 함께), 앞으로 기울고, 꼬리가 통통 */
+        a.waveT = Math.max(0, (a.waveT || 0) - dt); if (A > .3) a.sitting = false;
+        a.wk = (a.wk || 0) + ((a.waveT > 0 ? 1 : 0) - (a.wk || 0)) * ease(dt, 12);
+        a.sk = (a.sk || 0) + ((a.sitting ? 1 : 0) - (a.sk || 0)) * ease(dt, 9);
+        a.turnL = (a.turnL || 0) + (clamp(d * 1.4, -1, 1) - (a.turnL || 0)) * ease(dt, 8);   /* 도는 쪽으로 몸을 살짝 기울인다 */
+        const s1 = Math.sin(ph + .6), s2 = Math.sin(ph + 1.05), sk = a.sk, wk = a.wk, idle = 1 - A;
+        u.legA.value.set(lerp(s1 * .65 * A, -1.4, sk), lerp(s2 * .65 * A, -1.4, sk));
+        const ar = -s1 * .7 * A + idle * Math.sin(now * 1.6 + a.x) * .05;
+        u.armA.value.set(lerp(ar, -.5, sk), lerp(lerp(ar, -.5, sk), -.25, wk));
+        u.wag.value = Math.sign(G.shoulderX || 1) * (2.75 + Math.sin(now * 14) * .35) * wk;   /* 인사: 팔을 옆으로 번쩍 들고 흔든다 */
+        u.bob.value = Math.abs(Math.sin(ph / 2 + .3)) * .32 * A; u.drop.value = G.hip * .72 * sk; u.lift.value.set(0, 0);
+        u.lean.value = (.2 + cs * .07) * A - .1 * sk; u.roll.value = -a.turnL * .16 * A + Math.sin(now * .9 + a.x) * .03 * idle;
+        u.tailA.value.set(Math.sin(now * 2.2 + a.x) * .12 + Math.sin(ph) * .1 * A, -.3 * A + Math.sin(ph) * .12 * A + Math.sin(now * 1.7) * .05);
+        u.breathe.value = 1 + .025 * Math.sin(now * 2.4 + a.x * .3) * idle;
+        return;
+      }
+      u.arm.value = .5 * A * sn; u.armA.value.set(-u.arm.value, u.arm.value);
       if (G.legs) {
         const sw = .42 * A * sn;
         u.swing.value = sw; u.drop.value = G.legLen * (1 - Math.cos(sw));
@@ -190,11 +208,12 @@ function actor(scene, sheet, x, y, o = {}) {
       } else {   /* 긴 옷: 다리 대신 통통 뛰듯이 */
         u.swing.value = 0; u.drop.value = 0; u.lift.value.set(0, 0); u.bob.value = 1.3 * Z * A * Math.abs(cs);
       }
+      u.legA.value.set(u.swing.value, -u.swing.value);
       u.roll.value = .06 * A * sn; u.lean.value = .08 * A;
-      u.head.value = a.head; u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - A);
+      u.breathe.value = 1 + .02 * Math.sin(now * 2.4 + a.x * .3) * (1 - A);
     },
-    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); bq.position.copy(mesh.position); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; } },
-    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); } vx = voxel(s); mesh.visible = !vx; bq.visible = !!vx; sh.visible = !vx; a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
+    sync() { mesh.position.set(a.x, 0, a.y * KZ); sh.position.copy(mesh.position); mesh.renderOrder = ord(a.x, a.y); bq.position.copy(mesh.position); if (vx) { vx.position.copy(mesh.position); vx.renderOrder = mesh.renderOrder + .5; if (vx.userData.hull) vx.userData.hull.renderOrder = mesh.renderOrder + .45; } },
+    sheet(s) { m.uniforms.map.value.dispose(); const t = sheetTex(s); m.uniforms.map.value = sh.material.uniforms.map.value = t.tex; if (vx) { scene.remove(vx); vx.material.dispose(); vx.userData.hull?.material.dispose(); } vx = voxel(s); mesh.visible = !vx; bq.visible = !!vx; sh.visible = !vx; a.sync(); if (vx) a.move3d(a.dir, 0, performance.now() / 1000); },
     idle(dt, dir) { a.blinkT -= dt; if (a.blinkT < -.13) a.blinkT = 2 + Math.random() * 3.5; a.pose(dir, 0, a.blinkT < 0); }
   };
   return a;
@@ -329,6 +348,8 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyR') { cam.spin = 0; cam.user = Math.round(cam.user / (2 * Math.PI)) * 2 * Math.PI; }
   else if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) act(); }
   else if (e.code === 'KeyM') UI.on.atlas();
+  else if (e.code === 'KeyZ' && !e.repeat) UI.on.sit();
+  else if (e.code === 'KeyX' && !e.repeat) UI.on.wave();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function act() {
@@ -372,7 +393,7 @@ const cam = { x: 768, y: 600, zoom: 1.4, yaw: 0, user: 0, spin: 0 };
 /* 시점 기준 방향: r 화면 오른쪽, u 화면 아래(카메라 쪽). 지도 좌표로 */
 const axes = (yaw = cam.yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return { r: [c, -s], u: [s, c] }; };
 const ord = (x, y) => x * Math.sin(cam.yaw) + y * Math.cos(cam.yaw);
-function sortScene(scene) { const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw); for (const q of scene.children) { const b = q.userData.ob; if (b === undefined) continue; const y = q.position.z / KZ + (q.userData.oy || 0); q.renderOrder = (q.position.x + (q.userData.ox || 0)) * s + y * c + b; } }
+function sortScene(scene) { const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw); for (const q of scene.children) { const b = q.userData.ob; if (b === undefined) continue; const y = q.position.z / KZ + (q.userData.oy || 0); q.renderOrder = (q.position.x + (q.userData.ox || 0)) * s + y * c + b; if (q.userData.hull) q.userData.hull.renderOrder = q.renderOrder - .05; } }
 /* 지도 점 → 늘린 공간 (셰이더 bend 와 같은 셈) */
 const bendXZ = (x, y) => { const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw); let dx = x - cam.x, dy = y - cam.y; const k = (KZ - 1) * (dx * s + dy * c); dx += k * s; dy += k * c; return [cam.x + dx, cam.y * KZ + dy]; };
 /* 돌리기: 마우스·손가락 끌기, Q·E 키. 놓으면 관성으로 부드럽게 멈춘다 */
@@ -434,7 +455,7 @@ function frameOut(dt, t) {
   /* 주민 · 이름표 · 다가간 것 */
   let best = null, bd = 1e9;
   for (const f of folk) {
-    const d = Math.hypot(P.x - f.x, P.y - f.y); f.aim = playing && d < 70 ? Math.atan2(P.x - f.x, P.y - f.y) : 0; f.idle(dt, faceTo(f, P)); putTag(f.tag, f.x, HEAD, f.y, playing && d < 70);
+    const d = Math.hypot(P.x - f.x, P.y - f.y); f.aim = playing && d < 70 ? Math.atan2(P.x - f.x, P.y - f.y) : f.home ?? 0; if (playing && d < 42 && !f.near && t - (f.waved || -99) > 20) { f.waveT = 1.3; f.waved = t; } f.near = d < 42; greet(f, f.info.name); f.idle(dt, faceTo(f, P)); putTag(f.tag, f.x, HEAD, f.y, playing && d < 70);
     if (d < 24 && d < bd) { bd = d; best = { key: 'f' + f.info.name, x: f.x, h: HEAD + 8, y: f.y, prompt: { kicker: '섬 사람', title: f.info.name, btn: '말 걸기' }, go: () => say(f.info.name, f.info.line, SPR.sheet(SPR.npc(f.info))) }; }
   }
   let near = null, nd = 1e9;
@@ -472,7 +493,7 @@ function frameIn(dt, t) {
     if (d < 19 && d < bd) { bd = d; const st = s.book.state; best = { key: 'b' + s.x + s.z, x: s.x, h: 40, y: s.z, prompt: { kicker: `${W.kinds[s.book.kind].name} · ${st === 'ready' ? '펼친 책' : st === 'planned' ? '덮인 책' : '빈 받침'}`, title: s.book.title, btn: st === 'ready' ? '펼치기' : '살펴보기' }, go: () => { keys.clear(); UI.book(r.place, s.book); } }; }
   }
   const k = r.keeper;
-  if (k) { const d = Math.hypot(P.x - k.x, P.y - k.y); k.aim = d < 44 ? Math.atan2(P.x - k.x, P.y - k.y) : 0; k.idle(dt, faceTo(k, P)); putTag(k.tag, k.x, HEAD, k.y, true); if (d < 26 && d < bd + 4) best = { key: 'k', x: k.x, h: HEAD + 8, y: k.y, prompt: { kicker: '이곳을 지키는 사람', title: r.place.keeper.name, btn: '말 걸기' }, go: () => say(r.place.keeper.name, r.place.keeper.line, SPR.sheet(SPR.npc({ ...(KEEPER[r.place.id] || {}), name: r.place.keeper.name }))) }; }
+  if (k) { const d = Math.hypot(P.x - k.x, P.y - k.y); k.aim = d < 44 ? Math.atan2(P.x - k.x, P.y - k.y) : 0; if (d < 40 && !k.near && t - (k.waved || -99) > 20) { k.waveT = 1.3; k.waved = t; } k.near = d < 40; greet(k, r.place.keeper.name); k.idle(dt, faceTo(k, P)); putTag(k.tag, k.x, HEAD, k.y, true); if (d < 26 && d < bd + 4) best = { key: 'k', x: k.x, h: HEAD + 8, y: k.y, prompt: { kicker: '이곳을 지키는 사람', title: r.place.keeper.name, btn: '말 걸기' }, go: () => say(r.place.keeper.name, r.place.keeper.line, SPR.sheet(SPR.npc({ ...(KEEPER[r.place.id] || {}), name: r.place.keeper.name }))) }; }
   if (!best && P.y > R.D - 16 && Math.abs(P.x - R.W / 2) < 20) best = { key: 'x', x: R.W / 2, h: 8, y: R.D - 2, prompt: { kicker: r.place.name, title: '밖으로 나가기', btn: '나가기' }, go: leave };
   setTarget(best);
   sortScene(r.scene); renderer.render(r.scene, camera);
@@ -496,6 +517,12 @@ UI.on.start = (look, me) => {
   if (SYNC) { SYNC.who = { ...save.me, job: W.jobs.find(j => j.id === look.job)?.name || '' }; if (first || fresh) SYNC.log('입단', { text: [save.me.team, save.me.nick].filter(Boolean).join(' ') }); }
   if (first) { const s = save.pos ? safeSpot(save.pos[0], save.pos[1]) : world.start; player.x = s[0]; player.y = s[1]; player.sync(); }
 };
+/* 앉기·인사: 내 동물이 앉거나 손을 흔들고, 가까운 주민도 손을 흔들어 답한다 */
+/* 손을 흔드는 동안 이름표에 인사말 */
+function greet(f, name) { const on = f.waveT > 0; if (on === !!f.greetOn) return; f.greetOn = on; f.tag.innerHTML = on ? esc(name) + ' <b class="hi">안녕!</b>' : esc(name); }
+const me3d = () => room ? room.player : player;
+UI.on.sit = () => { const P = me3d(); if (P) P.sitting = !P.sitting; };
+UI.on.wave = () => { const P = me3d(); if (!P) return; P.sitting = false; P.waveT = 1.5; for (const f of (room ? [room.keeper] : folk)) if (f && Math.hypot(P.x - f.x, P.y - f.y) < 80) setTimeout(() => { f.waveT = 1.3; }, 250 + Math.random() * 300); };
 UI.on.atlas = () => { keys.clear(); UI.atlas({ teacher: !!save.teacher, isOpen, here: room?.place.id }); };
 UI.on.record = () => { keys.clear(); UI.record({ me: save.me, look: save.look, sheet: SPR.look(save.look), teacher: !!save.teacher }); };
 UI.on.settingsOpen = () => { keys.clear(); UI.settings({ teacher: !!save.teacher, lite: !!save.lite }); };

@@ -61,7 +61,7 @@
       <h1>${esc(W.title)}</h1>
       <p class="lead">${esc(W.intro)}</p>
       <div class="row">${saved ? `<button class="btn gold" data-go="resume">이어서 탐험 · ${esc(who)}</button><button class="btn wine" data-go="new">다시 꾸미기</button>` : '<button class="btn gold" data-go="new">탐험 시작</button>'}</div>
-      <p class="keys"><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 걷기</span><span><kbd>Space</kbd> 말 걸기 · 들어가기</span><span><kbd>Q</kbd><kbd>E</kbd> 돌려 보기 · 끌어도 돼요</span><span><kbd>M</kbd> 분류표</span></p>
+      <p class="keys"><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 걷기</span><span><kbd>Space</kbd> 말 걸기 · 들어가기</span><span><kbd>Q</kbd><kbd>E</kbd> 돌려 보기 · 끌어도 돼요</span><span><kbd>Z</kbd> 앉기 <kbd>X</kbd> 인사</span><span><kbd>M</kbd> 분류표</span></p>
     </div>`;
     t.hidden = false; refresh();
     t.onclick = e => { const g = e.target.closest('[data-go]'); if (!g) return; if (g.dataset.go === 'resume') { t.hidden = true; refresh(); UI.on.start?.(saved.look, saved.me); } else UI.pickJob(saved || {}); };
@@ -73,17 +73,18 @@
   UI.pickJob = (cur = {}) => {
     const s = $('#jobs'); $('#title').hidden = true;
     let look = { job: W.jobs[0].id, ...(cur.look || {}) }; const me = { team: (W.teams || [''])[0], nick: '', ...(cur.me || {}) };
-    const done = () => { clearInterval(jobTimer); s.hidden = true; refresh(); UI.on.start?.(look, me); };
+    let stopView = () => {};
+    const done = () => { stopView(); clearInterval(jobTimer); s.hidden = true; refresh(); UI.on.start?.(look, me); };
     /* 1. 직업 */
     const step1 = () => {
       s.innerHTML = '<div class="tome jobs-card"><p class="kicker">탐험대 입단 · 1 / 2</p><h2>어떤 일을 맡을까요?</h2><p class="lead sm">직업은 모둠에서 맡는 일입니다. ' + (SPR.fixed ? '다음에서 이름표를 적어요.' : '겉모습은 다음에서 꾸며요.') + '</p><div class="jobs"></div><div class="row"><button class="btn gold" id="jobGo">' + (SPR.fixed ? '다음 · 이름표' : '다음 · 꾸미기') + '</button></div></div>';
       const grid = $('.jobs', s), cvs = [];
-      W.jobs.forEach(j => { const b = el('button', 'job'), sheet = SPR.job(j.id), c = pic(sheet.d[0], 2); c.style.width = c.style.height = ''; cvs.push([c, sheet]); b.dataset.id = j.id; b.append(c, el('b', '', esc(j.name)), el('span', 'chip', esc(j.role)), el('small', '', esc(j.line))); grid.appendChild(b); });
+      W.jobs.forEach(j => { const b = el('button', 'job'), sheet = SPR.job(j.id), C3 = window.CRIT, c = C3 ? C3.snapshot({ job: j.id }, 260, 300) : pic(sheet.d[0], 2); c.style.width = c.style.height = ''; if (C3) c.className = 'pic3d'; cvs.push([c, sheet, !!C3]); b.dataset.id = j.id; b.append(c, el('b', '', esc(j.name) + (C3 ? ` <em>${esc(C3.animalName(j.id))}</em>` : '')), el('span', 'chip', esc(j.role)), el('small', '', esc(j.line))); grid.appendChild(b); });
       const mark = () => grid.querySelectorAll('.job').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === look.job));
       grid.onclick = e => { const b = e.target.closest('.job'); if (b && b.dataset.id !== look.job) { look = { job: b.dataset.id }; mark(); } };
       $('#jobGo', s).onclick = step2;
       clearInterval(jobTimer); let f = 0;
-      jobTimer = setInterval(() => { f++; cvs.forEach(([c, sh], i) => { const on = W.jobs[i].id === look.job, q = PX.ctx(c); q.clearRect(0, 0, c.width, c.height); q.drawImage(on ? sh.d[f % 4] : (f % 17 === i ? sh.blink.d : sh.d[0]), 0, 0); }); }, 160);
+      jobTimer = setInterval(() => { f++; cvs.forEach(([c, sh, hi], i) => { if (hi) return; const on = W.jobs[i].id === look.job, q = PX.ctx(c); q.clearRect(0, 0, c.width, c.height); q.drawImage(on ? sh.d[f % 4] : (f % 17 === i ? sh.blink.d : sh.d[0]), 0, 0); }); }, 160);
       mark();
     };
     /* 2. 꾸미기 + 이름표 */
@@ -98,14 +99,15 @@
           <div class="row"><button class="btn paper sm" data-a="back">직업 다시</button><button class="btn paper sm" data-a="reset">기본 차림</button><button class="btn gold" data-a="go">출발</button></div></div></div>`;
       const opts = $('.opts', s), cv = $('.stage canvas', s); cv.width = SPR.W; cv.height = SPR.H;
       for (const [k, name] of GROUPS) { const row = el('div', 'opt', `<span>${name}</span>`), box = el('div', 'picks'); for (const [v, label] of P[k]) { const b = el('button', label[0] === '#' ? 'sw' : 'pick', label[0] === '#' ? '' : esc(label)); b.dataset.k = k; b.dataset.v = v; if (label[0] === '#') { b.style.setProperty('--c', label); b.setAttribute('aria-label', name); } box.appendChild(b); } row.appendChild(box); opts.appendChild(row); }
-      if (SPR.fixed) { opts.innerHTML = '<p class="lead sm">직업마다 정해진 모습으로 탐험해요. 모둠과 이름표만 적고 출발하세요.</p>'; $('[data-a="reset"]', s).hidden = true; }
-      let sheet, dir = 0, f = 0; const DIRS = ['d', 'r', 'u', 'l'];
-      const paint = () => { const q = PX.ctx(cv); q.clearRect(0, 0, cv.width, cv.height); q.drawImage(sheet[DIRS[dir]][f % 4], 0, 0); };
+      if (SPR.fixed) { s.firstElementChild.classList.add('fixed'); const an = window.CRIT?.animalName(look.job); opts.innerHTML = (an ? `<p class="animal"><b>${esc(an)}</b> ${esc(j.name)}</p>` : '') + `<p class="jobline">${esc(j.line)}</p><p class="lead sm">직업마다 정해진 모습으로 탐험해요. 모둠과 이름표만 적고 출발하세요.</p><p class="lead sm tip">탐험 중에 <kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사를 할 수 있어요. 주민에게 인사하면 손을 흔들어 답해요.</p>`; $('[data-a="reset"]', s).hidden = true; }
+      let sheet, dir = 0, f = 0, v3 = null; const DIRS = ['d', 'r', 'u', 'l'];
+      if (SPR.fixed && window.CRIT) { const c3 = el('canvas', 'view3d'); cv.replaceWith(c3); $('.stage', s).classList.add('s3d'); $('[data-a="turn"]', s).textContent = '한 바퀴 돌려 보기'; $('.stage', s).appendChild(el('small', 'hint', '끌어서 돌려 봐요')); requestAnimationFrame(() => { v3 = window.CRIT.viewer(c3, look.job); stopView = () => { v3?.stop(); v3 = null; }; }); }
+      const paint = () => { if (v3 || (SPR.fixed && window.CRIT)) return; const q = PX.ctx(cv); q.clearRect(0, 0, cv.width, cv.height); q.drawImage(sheet[DIRS[dir]][f % 4], 0, 0); };
       const apply = () => { sheet = SPR.look(look); opts.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (look[b.dataset.k] ?? base[b.dataset.k]) === b.dataset.v)); paint(); };
       opts.onclick = e => { const b = e.target.closest('button'); if (!b) return; look[b.dataset.k] = b.dataset.v; apply(); };
       s.firstElementChild.onclick = e => {
         const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-        if (a === 'turn') { dir = (dir + 1) % 4; paint(); } else if (a === 'reset') { look = { job: look.job }; apply(); } else if (a === 'back') step1();
+        if (a === 'turn') { if (v3) v3.turn(); dir = (dir + 1) % 4; paint(); } else if (a === 'reset') { look = { job: look.job }; apply(); } else if (a === 'back') { stopView(); step1(); }
         else if (a === 'go') { const n = $('#meNick', s); me.nick = n.value.trim(); me.team = $('#meTeam', s)?.value || ''; if (!me.nick && window.SYNC?.on) { n.focus(); n.classList.remove('shake'); void n.offsetWidth; n.classList.add('shake'); UI.toast('이름표를 적어 주세요'); return; } done(); }
       };
       s.firstElementChild.onkeydown = e => e.stopPropagation();
@@ -115,7 +117,7 @@
   };
 
   /* ── 위쪽 상태 ── */
-  UI.hud = (look, me, sheet) => { const j = jobOf(look.job), w = $('#who'); w.innerHTML = ''; w.append(face(sheet), el('div', '', `<b>${esc(me?.nick || j.name)}</b><small>${esc(me?.nick ? j.name + ' · ' + j.role : j.role)}</small>`)); document.body.classList.add('playing'); };
+  UI.hud = (look, me, sheet) => { const j = jobOf(look.job), w = $('#who'); w.innerHTML = ''; let fc; if (window.CRIT) { fc = window.CRIT.snapshot({ job: look.job || 'hero' }, 128, 128, { face: true, yaw: .45 }); fc.className = 'face3d'; } else fc = face(sheet); w.append(fc, el('div', '', `<b>${esc(me?.nick || j.name)}</b><small>${esc(me?.nick ? j.name + ' · ' + j.role : j.role)}</small>`)); document.body.classList.add('playing'); };
   let whereKey = '';
   UI.where = (small, big) => { const k = small + '|' + big; if (k === whereKey) return; whereKey = k; $('#where').innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b>`; };
 
@@ -256,7 +258,7 @@
   const up = e => { if (e.pointerId !== pid) return; pid = null; UI.stick.x = UI.stick.y = 0; knob.style.transform = ''; pad.classList.remove('on'); };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
   $('#act').addEventListener('click', () => UI.on.act?.());
-  $('#btnMap').addEventListener('click', () => UI.on.atlas?.()); $('#btnRec').addEventListener('click', () => UI.on.record?.()); $('#btnSet').addEventListener('click', () => UI.on.settingsOpen?.());
+  $('#btnMap').addEventListener('click', () => UI.on.atlas?.()); $('#btnSit').addEventListener('click', e => { UI.on.sit?.(); e.currentTarget.blur(); }); $('#btnWave').addEventListener('click', e => { UI.on.wave?.(); e.currentTarget.blur(); }); $('#btnRec').addEventListener('click', () => UI.on.record?.()); $('#btnSet').addEventListener('click', () => UI.on.settingsOpen?.());
   $('#say').addEventListener('click', () => UI.on.act?.());
   const touch = () => document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || innerWidth < 720);
   touch(); addEventListener('resize', touch);
