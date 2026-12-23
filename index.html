@@ -4,54 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>우연의 군도 · 영재교육원 체험 맵</title>
-<meta name="description" content="직업을 고르고 캐릭터를 꾸며 섬에서 섬으로 다리를 건너며 건물마다 놓인 책(이야기 · 실험 · 자물쇠 · 수첩)을 펼쳐 보는 영재교육원 수학 체험 맵">
+<meta name="description" content="작은 디오라마 섬을 걸으며 집집마다 놓인 체험물을 만지고, 운처럼 보이는 일 뒤의 규칙을 찾아 불을 밝히는 영재교육원 수학 체험 맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect width='16' height='16' rx='2' fill='%235b3340'/><path d='M3 12h10v1H3zM4 10h8v2H4zM5 8h6v2H5zM6 6h4v2H6zM7 3h2v3H7z' fill='%23f2bd45'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><path d='M8 1h1v1h2v1h2v1h2v7h-2v1h-2v1H9v1H7v-1H5v-1H3v-1H1V4h2V3h2V2h2z' fill='%232f2b2a'/><path d='M7 3h2v1h2v1h2v1H9v1H7V6H3V5h2V4h2z' fill='%23b7c37a'/><path d='M2 6h2v1h2v1h1v4H5v-1H3v-1H2z' fill='%23d65442'/><path d='M14 6h-2v1h-2v1H9v4h2v-1h2v-1h1z' fill='%23a83f36'/></svg>">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<canvas id="gl"></canvas>
-<div class="fx grade"></div>
-<div class="fx dof far"></div>
-<div class="fx dof top"></div>
-<div class="fx dof bot"></div>
-<div class="fx vignette"></div>
-<div class="fx grain"></div>
+<canvas id="cv"></canvas>
 <div id="labels"></div>
 
 <header class="hud">
-  <div class="plate who" id="who"></div>
-  <div class="plate where" id="where"></div>
-  <nav>
-    <span class="moves"><button class="btn paper sm" id="btnSit">앉기<kbd>Z</kbd></button><button class="btn paper sm" id="btnWave">인사<kbd>X</kbd></button></span>
-    <button class="btn teal sm" id="btnRec">기록</button>
-    <button class="btn gold sm" id="btnMap">분류표<kbd>M</kbd></button>
-    <button class="btn wine sm" id="btnSet">설정</button>
-  </nav>
+  <div class="who" id="who"></div>
+  <button class="goal" id="goal" aria-label="다음 목표로 걸어가기"></button>
+  <nav><button id="btnMap"></button><button id="btnRec"></button><button id="btnSnd"></button><button id="btnSet"></button></nav>
 </header>
 
 <div class="prompt" id="prompt"></div>
 <div class="say" id="say"></div>
-<aside class="quest" id="quest" aria-label="오늘의 탐험"></aside>
 <div class="pad" id="pad"><i></i></div>
-<button class="act" id="act" aria-label="말 걸기 · 들어가기"><b>!</b></button>
+<button class="act" id="act" aria-label="말 걸기 · 만지기"><b>!</b></button>
 
 <section class="screen" id="title" hidden></section>
 <section class="screen" id="jobs" hidden></section>
 <div id="fade" class="in"></div>
-<div id="loading"><b>섬을 그리는 중…</b></div>
+<div id="loading"><b>섬을 펼치는 중…</b></div>
 
 <script src="data/world.js"></script>
 <script src="js/px.js"></script>
-<script src="js/sprites.js"></script>
-<script src="js/scenery.js"></script>
-<script src="js/assets.js"></script>
-<script src="js/map.js"></script>
+<script src="js/iso.js"></script>
 <script src="js/rooms.js"></script>
+<script src="js/tiles.js"></script>
+<script src="js/toys.js"></script>
+<script src="js/eggs.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/sync.js"></script>
-<script src="js/ui.js"></script>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<script src="js/ui.js"></script>
 <script type="module" src="js/game.js"></script>
 </body>
 </html>

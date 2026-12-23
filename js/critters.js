@@ -129,27 +129,28 @@ export function snapshot(spec, w, h, { face = false, yaw = .35 } = {}) {
   const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d', { willReadFrequently: true }).drawImage(R0.domElement, 0, 0); return out;
 }
 
-/* 원래 그림 칸(IMG j-*)에도 동물을 그려 둔다(예전 2D 그림을 쓰는 곳이 남아 있어도 같은 모습).
-   주민은 이름마다 새 칸(IMG n-이름)을 만들어 그 주민의 동물을 그린다(말풍선 얼굴 등) */
-export function paintPortraits(IMG) {
-  for (const job of Object.keys(JOB_ANIMAL)) { const cv = IMG['j-' + job]; if (cv) drawInto(cv, { job }); }
-  for (const [name, [id]] of Object.entries(NPC)) {
-    const ref = IMG[Object.keys(BY_PIC).find(k => BY_PIC[k] === id) || 'v0'] || IMG.v0; if (!ref) continue;
-    const cv = document.createElement('canvas'); cv.width = ref.width; cv.height = ref.height; cv.getContext('2d').drawImage(ref, 0, 0);
-    drawInto(cv, { name }); IMG['n-' + name] = cv;
-  }
-}
-function drawInto(cv, spec) {
-  {
-    const q = cv.getContext('2d', { willReadFrequently: true }), d = q.getImageData(0, 0, cv.width, cv.height).data;
-    let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
-    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    const S0 = 360, tmp = snapshot(spec, S0, S0), td = tmp.getContext('2d').getImageData(0, 0, S0, S0).data; let a0 = S0, b0 = S0, a1 = 0, b1 = 0;
-    for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) if (td[(y * S0 + x) * 4 + 3] > 60) { a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); }
-    const k = Math.min((x1 - x0 + 1) / (a1 - a0 + 1), (y1 - y0 + 1) / (b1 - b0 + 1)), w = (a1 - a0 + 1) * k, h = (b1 - b0 + 1) * k;
-    q.clearRect(0, 0, cv.width, cv.height); q.imageSmoothingEnabled = true; q.imageSmoothingQuality = 'high';
-    q.drawImage(tmp, a0, b0, a1 - a0 + 1, b1 - b0 + 1, Math.round((x0 + x1 + 1) / 2 - w / 2), Math.round(y1 + 1 - h), Math.round(w), Math.round(h));
-  }
+/* ── 걷는 도트 그림 굽기 ── 여덟 방향 × (서기 · 걷기 넷 · 앉기 · 인사 둘). 2:1 비스듬한 화면에 맞춰 30° 위에서 찍어 도트로 줄인다 */
+const POSES = [[0], [.62, .1], [0, .16], [-.62, .1], [0, .16], ['sit'], ['wave', 0], ['wave', 1]];
+const sheets = new Map();
+export function sprites(spec, H = 38) {
+  const key = (spec.job || spec.name || spec.critter) + '|' + H; if (sheets.has(key)) return sheets.get(key);
+  const K = 4, c = build(spec), sc = studio(), yaws = Array.from({ length: 8 }, (_, i) => i * Math.PI / 4); sc.add(c.kid);
+  const up = 8 * Math.tan(Math.PI / 6), cam = frameCam(c.kid, 1.16, 1, 1, up, yaws); c.kid.position.set(0, 0, 0);
+  const S = Math.round(H * 1.32); if (!R0) snapshot(spec, 8, 8);
+  cam.updateMatrixWorld(true); const foot = new THREE.Vector3(0, 0, 0).project(cam), ax = Math.round((foot.x * .5 + .5) * S), ay = Math.round((-foot.y * .5 + .5) * S);
+  const big = document.createElement('canvas'); big.width = big.height = S * K; const bq = big.getContext('2d', { willReadFrequently: true }), a0 = c.arms.map(a => a.rotation.x), hip = c.legs[0].position.y;
+  const bake1 = (y, [p, lift = 0]) => { R0.setSize(S * K, S * K, false);
+    c.kid.rotation.y = y; c.kid.position.y = typeof p === 'number' ? lift : p === 'sit' ? -hip * .55 : 0;
+    c.legs.forEach((l, i) => l.rotation.x = p === 'sit' ? -1.35 : typeof p === 'number' ? p * (i ? -1 : 1) : 0);
+    c.arms.forEach((a, i) => { a.rotation.x = p === 'sit' ? -.5 : typeof p === 'number' ? a0[i] + p * (i ? .8 : -.8) : a0[i]; a.rotation.z = p === 'wave' && i ? Math.sign(a.position.x || 1) * (2.5 + (lift ? .45 : 0)) : 0; });
+    c.kid.updateMatrixWorld(true); R0.render(sc, cam); bq.clearRect(0, 0, S * K, S * K); bq.drawImage(R0.domElement, 0, 0);
+    const d = bq.getImageData(0, 0, S * K, S * K).data, out = document.createElement('canvas'); out.width = out.height = S; const oq = out.getContext('2d'), im = oq.createImageData(S, S);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { let r = 0, g = 0, b = 0, n = 0; for (let v = 0; v < K; v++) for (let u = 0; u < K; u++) { const o = ((j * K + v) * S * K + i * K + u) * 4; if (d[o + 3] > 128) { r += d[o]; g += d[o + 1]; b += d[o + 2]; n++; } } if (n < K * K * .45) continue; const o = (j * S + i) * 4, q = v => { v = v / n; return Math.min(255, Math.round((v * .94 + 9) / 17) * 17); }; im.data[o] = q(r); im.data[o + 1] = q(g); im.data[o + 2] = q(b); im.data[o + 3] = 255; }
+    oq.putImageData(im, 0, 0); return window.PX.outline(out, .22, '#2f2b2a');
+  };
+  /* 필요한 장면만 그때그때 굽는다 */
+  const cv = yaws.map(y => { const m = [], o = {}; POSES.forEach((q, f) => Object.defineProperty(o, f, { get: () => m[f] ||= bake1(y, q) })); return o; });
+  const res = { cv, ax: ax + 1, ay: ay + 1, h: H, size: S + 2 }; sheets.set(key, res); return res;
 }
 
 /* ── 빙글빙글 돌려 보는 3D 창 ── 끌면 돌리고, 놓으면 다시 천천히 돈다 */
@@ -176,4 +177,4 @@ export function viewer(canvas, job) {
   };
 }
 export const animalName = job => JOB_ANIMAL[job]?.name || '';
-window.CRIT = { snapshot, viewer, animalName };
+window.CRIT = { snapshot, viewer, animalName, sprites, NPC };

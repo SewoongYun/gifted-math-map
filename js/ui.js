@@ -1,290 +1,171 @@
-/* 화면 위 꾸밈: 책 모양 창, 단추, 첫 화면, 직업 고르기, 책 펼치기, 분류표 */
+/* 화면 위 꾸밈: 첫 화면 · 직업 고르기 · 체험물 · 이야기 · 자물쇠 · 수첩 · 방 도감 · 기록 · 설정 */
 (() => {
-  const W = window.WORLD, $ = (s, r = document) => r.querySelector(s);
+  const W = window.WORLD, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const STATE = { ready: '펼친 책', planned: '덮인 책', empty: '빈 받침' };
+  const snd = (k, p) => window.SND?.fx(k, p);
 
-  /* ── 도트 틀: 작은 그림 한 장을 아홉 조각으로 늘려 쓴다 ── */
-  const nine = (n, r, f) => {
-    const S = 3, c = PX.cv(n * S, n * S), q = PX.ctx(c);
-    const out = (x, y) => { if (x < 0 || y < 0 || x >= n || y >= n) return true; const dx = Math.min(x, n - 1 - x), dy = Math.min(y, n - 1 - y); return dx + dy < r; };
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      if (out(x, y)) continue;
-      const edge = out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1), k = Math.min(x, y, n - 1 - x, n - 1 - y), tl = x < n / 2 && y < n / 2 || (y <= k && x < n - 1 - k) || (x <= k && y < n - 1 - k);
-      const col = f({ x, y, n, k, edge, tl, top: y === k && x >= k && x <= n - 1 - k, bot: n - 1 - y === k && x >= k && x <= n - 1 - k, corner: Math.min(x, n - 1 - x) < 4 && Math.min(y, n - 1 - y) < 4 });
-      if (col) { q.fillStyle = col; q.fillRect(x * S, y * S, S, S); }
-    }
-    return 'url(' + c.toDataURL() + ')';
-  };
-  /* 숲속 책 느낌: 초록 가죽 표지 · 크림색 종이 · 호박색 단추 · 나무 · 산호색 닫기, 모서리에 잎 덩굴과 책갈피 끈 */
-  const INK = '#24180f', rs = document.documentElement.style;
-  rs.setProperty('--f-tome', nine(13, 2, o => o.edge ? INK : o.k <= 2 ? (o.corner && o.k === 1 ? '#f0c257' : o.corner && o.k === 2 ? '#b8862c' : o.tl ? (o.k === 1 ? '#5b4a80' : '#46396a') : (o.k === 1 ? '#352a55' : '#271f40')) : o.k === 3 ? (o.tl ? '#e9b949' : '#b8862c') : o.k === 4 && o.top ? '#e6d3a3' : '#f4e7c5'));
-  rs.setProperty('--f-plate', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#5e4d86' : o.y >= o.n - 3 ? '#1f1933' : '#2f2750'));
-  rs.setProperty('--f-paper', nine(9, 2, o => o.edge ? '#a8875a' : o.k === 1 && o.top ? '#fffaf0' : o.y >= o.n - 3 ? '#dcc590' : '#f6e8c4'));
-  rs.setProperty('--f-inset', nine(9, 1, o => o.edge ? '#b89a66' : o.k === 1 && o.top ? '#cdb680' : '#ecdcae'));
-  rs.setProperty('--f-gold', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#ffd88a' : o.y >= o.n - 3 ? '#c9781f' : '#f2a33a'));
-  rs.setProperty('--f-wine', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#b47a48' : o.y >= o.n - 3 ? '#5a341c' : '#87532d'));
-  rs.setProperty('--f-teal', nine(9, 2, o => o.edge ? INK : o.k === 1 && o.top ? '#8fe3d8' : o.y >= o.n - 3 ? '#1d6560' : '#2f948b'));
-  rs.setProperty('--f-coral', nine(9, 3, o => o.edge ? INK : o.k === 1 && o.top ? '#ffb39a' : o.y >= o.n - 3 ? '#b44a36' : '#e2674c'));
-  /* 작은 도트 그림: 잎 덩굴과 책갈피 끈 */
-  const dots = (rows, pal, flip) => { const S = 3, w = rows[0].length, c = PX.cv(w * S, rows.length * S), q = PX.ctx(c);
-    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (!pal[ch]) return; q.fillStyle = pal[ch]; q.fillRect((flip ? w - 1 - x : x) * S, y * S, S, S); })); return 'url(' + c.toDataURL() + ')'; };
-  const VINE = ['..........LL....', '.........LGGL...', '...LL....LGGd...', '..LGGL..b.Ld....', '..LGGd.b........', '...Ld.b.....LL..', '....bb.....LGGL.', '..bb..bbbbbLGGd.', '.b...........Ld.', 'b...............'];
-  const LEAF = { L: '#b5d64e', G: '#74a02c', d: '#4c7220', b: '#7a5530' };
-  rs.setProperty('--vine', dots(VINE, LEAF)); rs.setProperty('--vine2', dots(VINE, LEAF, true));
-  rs.setProperty('--ribbon', dots(['RRRRRRRRRRR', 'RhhhhhhhhR.', 'RRRRRRRRR..', 'RRRRRRRRR..', 'RRRRRRRRRR.', 'DDDDDDDDDDD'], { R: '#e2725e', h: '#f29a84', D: '#a9473a' }));
+  /* ── 작은 도트 그림표 ── */
+  const ICON = {
+    book: ['.111111111.', '12222122221', '12332123321', '12222122221', '12332123321', '12222122221', '12222122221', '11111111111', '.1...1...1.'], pen: ['........11.', '.......1441', '......14441', '.....13441.', '....13331..', '...13331...', '..13331....', '.12331.....', '.1221......', '.11........'],
+    note: ['....111111.', '....155551.', '....111111.', '....1....1.', '....1....1.', '....1....1.', '.1111.1111.', '15551.5551.', '15551.5551.', '.111...111.'], mute: ['....111111.', '4...155551.', '.4..111111.', '..4.1....1.', '...41....1.', '....4....1.', '.1111411111', '155511.4551', '15551.5.451', '.111...1114'],
+    gear: ['....111....', '.11.161.11.', '.1661666161', '..1666661..', '1116111611.', '1661...1661', '1116111611.', '..1666661..', '.1661666161', '.11.161.11.', '....111....'], star: ['.....1.....', '....151....', '....151....', '11115551111', '15555555551', '.155555551.', '..1555551..', '..1551551..', '.155111551.', '.11.....11.'],
+    lock: ['...1111....', '..1....1...', '..1....1...', '.11111111..', '.15555551..', '.15511551..', '.15511551..', '.15555551..', '.11111111..'], hand: ['...1.......', '..161......', '..161......', '..161111...', '..16161611.', '111616161 6', '1661666661.', '.166666661.', '..16666661.', '...166661..', '...111111..'], check: ['.........11', '........171', '.......171.', '11....171..', '171..171...', '.17117 1...', '..17771....', '...171.....', '....1......'], door: ['.11111111..', '.13333331..', '.13333331..', '.13333331..', '.13333531..', '.13333331..', '.13333331..', '.13333331..', '1111111111.']
+  }, IC = { 1: '#2f2b2a', 2: '#fbf3df', 3: '#c9a27a', 4: '#d65442', 5: '#e8b84a', 6: '#f0d2a8', 7: '#8cc3a9' };
+  const icon = (k, z = 2) => { const g = ICON[k], w = Math.max(...g.map(r => r.length)), c = PX.cv(w, g.length), q = PX.ctx(c); g.forEach((r, y) => [...r].forEach((ch, x) => { if (IC[ch]) { q.fillStyle = IC[ch]; q.fillRect(x, y, 1, 1); } })); c.className = 'pix ic'; c.style.width = w * z + 'px'; c.style.height = g.length * z + 'px'; return c; };
 
-  const pic = (cv, k = 3, cls = 'pix') => { const c = PX.cv(cv.width, cv.height); PX.ctx(c).drawImage(cv, 0, 0); c.className = cls; c.style.width = cv.width * k + 'px'; c.style.height = cv.height * k + 'px'; return c; };
-  const cover = (kind, k = 3) => { const cv = ART.A.cover(kind), c = pic(cv, k * (cv.k || 1), cv.smooth ? 'pix cover smooth' : 'pix cover'); return c; };
-  const face = (sheet, k = 2) => { const [x, y, w, h] = SPR.FACE, c = PX.cv(w, h); PX.ctx(c).drawImage(sheet.d[0], x, y, w, h, 0, 0, w, h); const z = SPR.W / 50; return pic(c, (k - 1) / z, z > 1 ? 'pix face smooth' : 'pix face'); };
+  /* ── 사람 그림 ── */
+  const crit = (spec, d = 1, f = 0, z = 3, h = 38) => { const s = CRIT.sprites(spec, h), src = s.cv[d][f], c = PX.cv(src.width, src.height); PX.ctx(c).drawImage(src, 0, 0); c.className = 'pix'; c.style.width = src.width * z + 'px'; return c; };
+  const faceOf = (spec, px = 56) => { const c = CRIT.snapshot(spec, 112, 112, { face: true, yaw: .4 }), o = PX.cv(28, 28), q = o.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, 28, 28); o.className = 'pix face'; o.style.width = o.style.height = px + 'px'; return o; };
 
-  const UI = window.UI = { stick: { x: 0, y: 0 }, busy: false, on: {}, store: null };
+  const UI = window.UI = { stick: { x: 0, y: 0 }, busy: false, on: {}, store: null, icon, crit, faceOf };
   const modals = [];
   const refresh = () => { UI.busy = modals.length > 0 || !$('#title').hidden || !$('#jobs').hidden; document.body.classList.toggle('busy', UI.busy); };
-  function modal(node, cls = '') {
-    const wrap = el('section', 'modal ' + cls); wrap.appendChild(node); document.body.appendChild(wrap); modals.push(wrap); refresh();
-    requestAnimationFrame(() => wrap.classList.add('in'));
-    const close = () => { const i = modals.indexOf(wrap); if (i < 0) return; modals.splice(i, 1); wrap.classList.remove('in'); setTimeout(() => wrap.remove(), 180); refresh(); UI.on.closed?.(); };
-    wrap.addEventListener('pointerdown', e => { if (e.target === wrap) close(); });
-    return close;
+  function modal(node, cls = '', o = {}) {
+    const wrap = el('section', 'modal ' + cls); wrap.appendChild(node); document.body.appendChild(wrap); modals.push(wrap); refresh(); requestAnimationFrame(() => wrap.classList.add('in')); snd('open');
+    const close = () => { const i = modals.indexOf(wrap); if (i < 0) return; modals.splice(i, 1); o.stop?.(); wrap.classList.remove('in'); setTimeout(() => wrap.remove(), 200); refresh(); snd('close'); UI.on.closed?.(); };
+    wrap.addEventListener('pointerdown', e => { if (e.target === wrap && !o.firm) close(); }); wrap.close = close; return close;
   }
-  UI.closeTop = () => { const m = modals[modals.length - 1]; if (!m) return false; m.querySelector('[data-x]')?.click(); return true; };
-  const xbtn = close => { const b = el('button', 'x', '<i></i>'); b.dataset.x = 1; b.setAttribute('aria-label', '닫기'); b.onclick = close; return b; };
+  UI.closeTop = () => { const m = modals[modals.length - 1]; if (!m) return false; m.close(); return true; };
+  const xbtn = close => { const b = el('button', 'x', '<i></i>'); b.setAttribute('aria-label', '닫기'); b.onclick = close; return b; };
+  const strip = pal => `<div class="strip">${pal.map(c => `<i style="background:${c}"></i>`).join('')}</div>`;
+  const no2 = p => String(W.places.indexOf(p) + 1).padStart(2, '0');
 
   /* ── 첫 화면 ── */
   const jobOf = id => W.jobs.find(j => j.id === id) || W.jobs[0];
+  const emblem = () => { const c = PX.make(110, 46, P => { P.poly([[55, 0], [110, 26], [110, 46], [0, 46], [0, 26]], '#8cc3a9'); const h = (x, y, w, hh) => P.r(x, y, w, hh, '#fbf3df'); h(20, 30, 12, 16); P.poly([[18, 31], [26, 23], [35, 31]], '#fbf3df'); h(38, 26, 9, 20); P.poly([[37, 26], [42, 17], [48, 26]], '#fbf3df'); h(52, 14, 7, 32); P.poly([[51, 14], [55, 7], [60, 14]], '#fbf3df'); h(64, 28, 14, 18); P.ell(71, 28, 7, 6, '#fbf3df'); h(82, 33, 10, 13); P.poly([[80, 34], [87, 27], [94, 34]], '#fbf3df'); for (const [x, y] of [[24, 36], [41, 31], [41, 37], [54, 20], [54, 27], [54, 34], [68, 35], [73, 35], [86, 38]]) P.r(x, y, 2, 3, '#8cc3a9'); for (const x of [8, 100]) P.r(x, 38, 1, 8, '#fbf3df').ell(x, 36, 3, 4, '#fbf3df'); P.r(0, 45, 110, 1, '#fbf3df'); }); c.className = 'pix emblem'; return c; };
   UI.showTitle = saved => {
     const t = $('#title'), who = saved && (saved.me?.nick || jobOf(saved.look.job).name);
-    t.innerHTML = `<div class="tome title-card">
-      <p class="kicker">${esc(W.sub)}</p>
-      <h1>${esc(W.title)}</h1>
-      <p class="lead">${esc(W.intro)}</p>
-      <div class="row">${saved ? `<button class="btn gold" data-go="resume">이어서 탐험 · ${esc(who)}</button><button class="btn wine" data-go="new">다시 꾸미기</button>` : '<button class="btn gold" data-go="new">탐험 시작</button>'}</div>
-      <p class="keys"><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 걷기</span><span><kbd>Space</kbd> 말 걸기 · 들어가기</span><span><kbd>Q</kbd><kbd>E</kbd> 돌려 보기 · 끌어도 돼요</span><span><kbd>Z</kbd> 앉기 <kbd>X</kbd> 인사</span><span><kbd>M</kbd> 분류표</span></p>
-    </div>`;
-    t.hidden = false; refresh();
-    t.onclick = e => { const g = e.target.closest('[data-go]'); if (!g) return; if (g.dataset.go === 'resume') { t.hidden = true; refresh(); UI.on.start?.(saved.look, saved.me); } else UI.pickJob(saved || {}); };
+    t.innerHTML = `<div class="logo"><h1>${esc(W.title)}</h1><p class="sub">${esc(W.sub)}</p><i class="ln a"></i><i class="ln b"></i><i class="ln c"></i>
+      <p class="lead">${esc(W.intro)}</p><div class="row">${saved ? `<button class="btn main big" data-go="resume">이어서 탐험 · ${esc(who)}</button><button class="btn" data-go="new">다시 꾸미기</button>` : '<button class="btn main big" data-go="new">탐험 시작</button>'}</div>
+      <p class="keys"><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 걷기</span><span>땅을 누르면 그리로 걸어가요</span><span><kbd>Space</kbd> 말 걸기 · 만지기</span></p></div>`;
+    t.firstElementChild.prepend(emblem()); t.hidden = false; refresh();
+    t.onclick = e => { const g = e.target.closest('[data-go]'); if (!g) return; window.SND?.start(); snd('pop'); if (g.dataset.go === 'resume') { t.hidden = true; refresh(); UI.on.start?.(saved.look, saved.me); } else UI.pickJob(saved || {}); };
   };
 
-  /* ── 직업 고르기 → 꾸미기 ── */
-  let jobTimer = 0;
-  const GROUPS = [['hair', '머리'], ['hairc', '머리색'], ['skin', '피부'], ['cloth', '옷'], ['color', '옷 색'], ['gear', '장비']];
+  /* ── 직업 고르기 + 이름표: 한 화면 ── */
+  const TILEC = { hero: ['#a6ba73', '#e8b84a'], warrior: ['#ece7dc', '#9fc0cc'], sword: ['#e9c9a0', '#d65442'], mage: ['#c9b9dd', '#8f7bb5'], archer: ['#bcb765', '#5f7d4c'], bard: ['#e8c0b0', '#dd8d4c'] };
   UI.pickJob = (cur = {}) => {
-    const s = $('#jobs'); $('#title').hidden = true;
-    let look = { job: W.jobs[0].id, ...(cur.look || {}) }; const me = { team: (W.teams || [''])[0], nick: '', ...(cur.me || {}) };
-    let stopView = () => {};
-    const done = () => { stopView(); clearInterval(jobTimer); s.hidden = true; refresh(); UI.on.start?.(look, me); };
-    /* 1. 직업 */
-    const step1 = () => {
-      s.innerHTML = '<div class="tome jobs-card"><p class="kicker">탐험대 입단 · 1 / 2</p><h2>어떤 일을 맡을까요?</h2><p class="lead sm">직업은 모둠에서 맡는 일입니다. ' + (SPR.fixed ? '다음에서 이름표를 적어요.' : '겉모습은 다음에서 꾸며요.') + '</p><div class="jobs"></div><div class="row"><button class="btn gold" id="jobGo">' + (SPR.fixed ? '다음 · 이름표' : '다음 · 꾸미기') + '</button></div></div>';
-      const grid = $('.jobs', s), cvs = [];
-      W.jobs.forEach(j => { const b = el('button', 'job'), sheet = SPR.job(j.id), C3 = window.CRIT, c = C3 ? C3.snapshot({ job: j.id }, 260, 300) : pic(sheet.d[0], 2); c.style.width = c.style.height = ''; if (C3) c.className = 'pic3d'; cvs.push([c, sheet, !!C3]); b.dataset.id = j.id; b.append(c, el('b', '', esc(j.name) + (C3 ? ` <em>${esc(C3.animalName(j.id))}</em>` : '')), el('span', 'chip', esc(j.role)), el('small', '', esc(j.line))); grid.appendChild(b); });
-      const mark = () => grid.querySelectorAll('.job').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === look.job));
-      grid.onclick = e => { const b = e.target.closest('.job'); if (b && b.dataset.id !== look.job) { look = { job: b.dataset.id }; mark(); } };
-      $('#jobGo', s).onclick = step2;
-      clearInterval(jobTimer); let f = 0;
-      jobTimer = setInterval(() => { f++; cvs.forEach(([c, sh, hi], i) => { if (hi) return; const on = W.jobs[i].id === look.job, q = PX.ctx(c); q.clearRect(0, 0, c.width, c.height); q.drawImage(on ? sh.d[f % 4] : (f % 17 === i ? sh.blink.d : sh.d[0]), 0, 0); }); }, 160);
-      mark();
-    };
-    /* 2. 꾸미기 + 이름표 */
-    const step2 = () => {
-      const j = jobOf(look.job), base = SPR.JOBS[look.job], P = SPR.PARTS, teams = W.teams || [];
-      s.innerHTML = `<div class="tome make-card">
-        <div class="make-left"><p class="kicker">탐험대 입단 · 2 / 2</p><div class="stage"><canvas class="pix"></canvas></div><button class="btn paper sm" data-a="turn">돌려 보기</button>
-          ${teams.length ? `<label class="field"><span>모둠</span><select id="meTeam">${teams.map(t => `<option${t === me.team ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
-          <label class="field"><span>이름표</span><input id="meNick" maxlength="12" value="${esc(me.nick)}" placeholder="번호나 별명" autocomplete="off"></label>
-          <p class="from">이름 대신 선생님이 정해 준 번호나 별명을 쓰세요.</p></div>
-        <div class="make-right"><h2>${esc(j.name)} <span class="chip">${esc(j.role)}</span></h2><div class="opts"></div>
-          <div class="row"><button class="btn paper sm" data-a="back">직업 다시</button><button class="btn paper sm" data-a="reset">기본 차림</button><button class="btn gold" data-a="go">출발</button></div></div></div>`;
-      const opts = $('.opts', s), cv = $('.stage canvas', s); cv.width = SPR.W; cv.height = SPR.H;
-      for (const [k, name] of GROUPS) { const row = el('div', 'opt', `<span>${name}</span>`), box = el('div', 'picks'); for (const [v, label] of P[k]) { const b = el('button', label[0] === '#' ? 'sw' : 'pick', label[0] === '#' ? '' : esc(label)); b.dataset.k = k; b.dataset.v = v; if (label[0] === '#') { b.style.setProperty('--c', label); b.setAttribute('aria-label', name); } box.appendChild(b); } row.appendChild(box); opts.appendChild(row); }
-      if (SPR.fixed) { s.firstElementChild.classList.add('fixed'); const an = window.CRIT?.animalName(look.job); opts.innerHTML = (an ? `<p class="animal"><b>${esc(an)}</b> ${esc(j.name)}</p>` : '') + `<p class="jobline">${esc(j.line)}</p><p class="lead sm">직업마다 정해진 모습으로 탐험해요. 모둠과 이름표만 적고 출발하세요.</p><p class="lead sm tip">탐험 중에 <kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사를 할 수 있어요. 주민에게 인사하면 손을 흔들어 답해요.</p>`; $('[data-a="reset"]', s).hidden = true; }
-      let sheet, dir = 0, f = 0, v3 = null; const DIRS = ['d', 'r', 'u', 'l'];
-      if (SPR.fixed && window.CRIT) { const c3 = el('canvas', 'view3d'); cv.replaceWith(c3); $('.stage', s).classList.add('s3d'); $('[data-a="turn"]', s).textContent = '한 바퀴 돌려 보기'; $('.stage', s).appendChild(el('small', 'hint', '끌어서 돌려 봐요')); requestAnimationFrame(() => { v3 = window.CRIT.viewer(c3, look.job); stopView = () => { v3?.stop(); v3 = null; }; }); }
-      const paint = () => { if (v3 || (SPR.fixed && window.CRIT)) return; const q = PX.ctx(cv); q.clearRect(0, 0, cv.width, cv.height); q.drawImage(sheet[DIRS[dir]][f % 4], 0, 0); };
-      const apply = () => { sheet = SPR.look(look); opts.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (look[b.dataset.k] ?? base[b.dataset.k]) === b.dataset.v)); paint(); };
-      opts.onclick = e => { const b = e.target.closest('button'); if (!b) return; look[b.dataset.k] = b.dataset.v; apply(); };
-      s.firstElementChild.onclick = e => {
-        const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-        if (a === 'turn') { if (v3) v3.turn(); dir = (dir + 1) % 4; paint(); } else if (a === 'reset') { look = { job: look.job }; apply(); } else if (a === 'back') { stopView(); step1(); }
-        else if (a === 'go') { const n = $('#meNick', s); me.nick = n.value.trim(); me.team = $('#meTeam', s)?.value || ''; if (!me.nick && window.SYNC?.on) { n.focus(); n.classList.remove('shake'); void n.offsetWidth; n.classList.add('shake'); UI.toast('이름표를 적어 주세요'); return; } done(); }
-      };
-      s.firstElementChild.onkeydown = e => e.stopPropagation();
-      clearInterval(jobTimer); jobTimer = setInterval(() => { f++; paint(); }, 170); apply();
-    };
-    (cur.look ? step2 : step1)(); s.hidden = false; refresh();
+    const s = $('#jobs'); $('#title').hidden = true; let job = cur.look?.job || W.jobs[0].id, f = 0, tm = 0; const me = { team: (W.teams || [''])[0], nick: '', ...(cur.me || {}) }, teams = W.teams || [];
+    s.innerHTML = `<div class="sheet join"><header><p class="kicker">탐험대 입단</p><h2>어떤 일을 맡을까요?</h2></header><div class="jobs"></div>
+      <div class="joinrow">${teams.length ? `<label class="field"><span>모둠</span><select id="meTeam">${teams.map(t => `<option${t === me.team ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}<label class="field"><span>이름표</span><input id="meNick" maxlength="12" value="${esc(me.nick)}" placeholder="번호나 별명" autocomplete="off"></label><button class="btn main big" data-a="go">출발!</button></div><p class="fine">이름 대신 선생님이 정해 준 번호나 별명을 쓰세요.</p></div>`;
+    const grid = $('.jobs', s), cvs = [];
+    W.jobs.forEach(j => { const b = el('button', 'job'), c = PX.cv(76, 74); c.className = 'pix'; b.dataset.id = j.id; const an = CRIT.animalName(j.id); b.append(c, el('b', '', `${esc(j.name)}<em>${esc(an)}</em>`), el('span', 'chip', esc(j.role)), el('small', '', esc(j.line))); grid.appendChild(b); cvs.push([c, j.id]); });
+    const paint = () => cvs.forEach(([c, id]) => { const q = PX.ctx(c), I = ISO.pencil(q, 38, 36), sp = CRIT.sprites({ job: id }, 38), on = id === job, [a, b] = TILEC[id] || TILEC.hero; q.clearRect(0, 0, 76, 74); I.box(0, 0, -8, 34, 34, 4, b, { t: b }); I.box(0, 0, -4, 34, 34, 4, '#6b4a3a', { t: (x, y) => ISO.hash(x | 0, y | 0, 3) > .86 ? ISO.dk(a, .12) : a }); const d = on ? [1, 1, 1, 0, 0, 7, 7, 0][(f >> 3) % 8] : 1; q.drawImage(sp.cv[d][on ? 1 + (f >> 1) % 4 : 0], 38 - sp.ax, 53 - sp.ay); });
+    const mark = () => { $$('.job', grid).forEach(b => b.setAttribute('aria-pressed', b.dataset.id === job)); paint(); };
+    grid.onclick = e => { const b = e.target.closest('.job'); if (b) { job = b.dataset.id; snd('pop'); mark(); } }; clearInterval(tm); tm = setInterval(() => { if (s.hidden) return clearInterval(tm); f++; paint(); }, 90);
+    s.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && e.target.id === 'meNick') go(); };
+    const go = () => { const n = $('#meNick', s); me.nick = n.value.trim(); me.team = $('#meTeam', s)?.value || ''; if (!me.nick && window.SYNC?.on) { n.focus(); shake(n); UI.toast('이름표를 적어 주세요'); return; } clearInterval(tm); s.hidden = true; refresh(); snd('done'); UI.on.start?.({ job }, me); };
+    $('[data-a="go"]', s).onclick = go; s.hidden = false; mark(); refresh();
   };
+  const shake = n => { n.classList.remove('shake'); void n.offsetWidth; n.classList.add('shake'); };
 
-  /* ── 위쪽 상태 ── */
-  UI.hud = (look, me, sheet) => { const j = jobOf(look.job), w = $('#who'); w.innerHTML = ''; let fc; if (window.CRIT) { fc = window.CRIT.snapshot({ job: look.job || 'hero' }, 128, 128, { face: true, yaw: .45 }); fc.className = 'face3d'; } else fc = face(sheet); w.append(fc, el('div', '', `<b>${esc(me?.nick || j.name)}</b><small>${esc(me?.nick ? j.name + ' · ' + j.role : j.role)}</small>`)); document.body.classList.add('playing'); };
-  let whereKey = '';
-  UI.where = (small, big) => { const k = small + '|' + big; if (k === whereKey) return; whereKey = k; $('#where').innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b>`; };
+  /* ── 위쪽 ── */
+  UI.hud = (look, me) => { const j = jobOf(look.job), w = $('#who'); w.innerHTML = ''; w.append(faceOf({ job: look.job }, 42), el('div', '', `<b>${esc(me?.nick || j.name)}</b><small>${esc(me?.nick ? j.name + ' · ' + j.role : j.role)}</small>`)); document.body.classList.add('playing'); };
+  let goalKey = '';
+  /* 다음 목표: { small, big, steps: [{label, done, now}], ang: 화살표 각도(도), key } */
+  UI.goal = g => { const b = $('#goal'); if (!g) { b.classList.remove('in'); goalKey = ''; return; } const k = JSON.stringify([g.small, g.big, g.steps, g.icon]); if (k !== goalKey) { goalKey = k; b.innerHTML = `<i class="arrow"></i><span class="tx"><small>${esc(g.small)}</small><b>${esc(g.big)}</b></span>${g.steps ? `<span class="steps">${g.steps.map(s => `<em class="${s.done ? 'done' : s.now ? 'now' : ''}">${esc(s.label)}</em>`).join('')}</span>` : ''}`; if (g.icon) $('.arrow', b).replaceWith(icon(g.icon, 2)); b.classList.add('in'); } const a = $('.arrow', b); if (a && g.ang != null) a.style.transform = `rotate(${g.ang.toFixed(0)}deg)`; };
+  $('#goal').onclick = () => UI.on.goal?.();
+  let pk = null;
+  UI.prompt = p => { const box = $('#prompt'); if (!p) { if (pk !== null) { pk = null; box.classList.remove('in'); } return; } if (p.key === pk) return; pk = p.key; box.innerHTML = `<div class="tx"><small>${esc(p.kicker || '')}</small><b>${esc(p.title)}</b></div><button class="btn main sm">${esc(p.btn)}<kbd>Space</kbd></button>`; $('button', box).onclick = () => UI.on.act?.(); box.classList.add('in'); };
 
-  /* ── 다가가면 뜨는 안내 ── */
-  let promptKey = null;
-  UI.prompt = p => {
-    const box = $('#prompt'); if (!p) { if (promptKey !== null) { promptKey = null; box.classList.remove('in'); } return; }
-    if (p.key === promptKey) return; promptKey = p.key;
-    box.innerHTML = `${p.icon ? '<span class="ic"></span>' : ''}<div class="tx"><small>${esc(p.kicker || '')}</small><b>${esc(p.title)}</b>${p.text ? `<p>${esc(p.text)}</p>` : ''}</div><button class="btn ${p.off ? 'wine' : 'gold'} sm" ${p.off ? 'disabled' : ''}>${esc(p.btn)}${p.off ? '' : '<kbd>Space</kbd>'}</button>`;
-    if (p.icon) $('.ic', box).appendChild(p.icon);
-    $('button', box).onclick = () => UI.on.act?.(); box.classList.add('in');
+  /* ── 말풍선: 한 글자씩 ── */
+  let sayT = 0, full = '';
+  const type = (node, line) => { clearInterval(sayT); let i = 0; full = line; node.textContent = ''; sayT = setInterval(() => { i += 1; node.textContent = line.slice(0, i); if (i >= line.length) clearInterval(sayT); }, 26); };
+  UI.say = (name, line, spec) => { const s = $('#say'); s.innerHTML = ''; if (spec) s.appendChild(faceOf(spec, 84)); const p = el('p'), tx = el('div', 'tx', `<b>${esc(name)}</b>`); tx.appendChild(p); s.append(tx, el('i', 'more')); type(p, line); window.SND?.talk(line, name); s.classList.add('in'); UI.saying = true; document.body.classList.add('saying'); };
+  UI.sayClose = () => { if (!UI.saying) return false; const p = $('#say p'); if (p && p.textContent.length < full.length) { clearInterval(sayT); p.textContent = full; return true; } UI.saying = false; clearInterval(sayT); $('#say').classList.remove('in'); document.body.classList.remove('saying'); const f = UI.after; UI.after = null; f?.(); return true; };
+  UI.toast = msg => { $('.toast')?.remove(); const t = el('div', 'toast', esc(msg)); document.body.appendChild(t); requestAnimationFrame(() => t.classList.add('in')); setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 2400); };
+  UI.banner = (big, small, lit) => { $('.banner')?.remove(); const b = el('div', 'banner' + (lit ? ' lit' : ''), `<small>${esc(small)}</small><b>${esc(big)}</b>`); if (lit) b.prepend(icon('star', 3)); document.body.appendChild(b); requestAnimationFrame(() => b.classList.add('in')); setTimeout(() => { b.classList.remove('in'); setTimeout(() => b.remove(), 500); }, lit ? 3600 : 2400); };
+  UI.fade = on => new Promise(r => { $('#fade').classList.toggle('in', on); setTimeout(r, 340); });
+
+  /* ── 한 회의 탐험: 체험물과 자물쇠를 마치면 불이 켜진다 ── */
+  const bid = (p, b) => p.id + ':' + p.books.indexOf(b);
+  UI.toyOf = p => p.books.find(b => b.open?.type === 'toy'); UI.locksOf = p => p.books.filter(b => b.state === 'ready' && b.kind === 'lock' && !b.extra);
+  UI.toyDone = p => { const b = UI.toyOf(p); if (!b) return false; const d = UI.store?.get('toys', bid(p, b)) || []; return [0, 1, 2].every(i => d[i]); };
+  UI.bookDone = (p, b) => { const g = k => UI.store?.get(k, bid(p, b)); if (b.state !== 'ready') return false; return b.open?.type === 'toy' ? UI.toyDone(p) : b.kind === 'lock' ? !!g('solved') : b.kind === 'note' ? (g('notes') || []).some(v => v && v.trim()) : !!g('seen'); };
+  UI.placeLit = p => !!UI.toyOf(p) && UI.toyDone(p) && UI.locksOf(p).every(b => UI.bookDone(p, b));
+
+  /* ── 자료 보기 ── */
+  function viewer(title, src, isVideo) { const box = el('div', 'viewer'), url = encodeURI(src), bar = el('div', 'viewer-bar', `<b>${esc(title)}</b><a class="btn sm" href="${url}" target="_blank" rel="noopener">새 창으로</a>`), close = modal(box, 'wide'); bar.appendChild(xbtn(close)); box.append(bar, isVideo ? Object.assign(el('video'), { src: url, controls: true, playsInline: true }) : Object.assign(el('iframe'), { src: url, title })); }
+
+  UI.book = (place, book) => {
+    const o = book.open, id = bid(place, book); if (book.state !== 'ready' || !o) return memoCard(place, book);
+    if (o.type === 'toy') return toy(place, book, id); if (o.type === 'story') return story(place, book, id); if (o.type === 'lock') return lock(place, book, id); if (o.type === 'note') return note(place, book, id);
+    UI.store?.set('seen', id, 1); if (o.type === 'link') window.open(o.url, '_blank', 'noopener'); else viewer(book.title, o.src, o.type === 'video');
   };
+  const memoCard = (p, b) => { const box = el('div', 'sheet card'), close = modal(box); box.append(xbtn(close), el('div', '', `<p class="kicker">${esc(p.no)} · 선생님 메모</p><h2>${esc(b.title)}</h2><p>${esc(b.text)}</p>${b.from ? `<p class="fine">${esc(b.from)}</p>` : ''}<p class="fine">아직 자료가 들어 있지 않아요. data/world.js 에서 넣을 수 있어요.</p>`)); };
+  const teacherMemo = b => document.body.classList.contains('teacher') && b.memo ? `<p class="memoline">구상 메모 · ${esc(b.memo)}</p>` : '';
 
-  /* ── 주민의 말 ── */
-  let sayOpen = false;
-  UI.say = (name, line, sheet) => { const s = $('#say'); s.innerHTML = ''; if (sheet) s.appendChild(face(sheet, 3)); s.appendChild(el('div', 'tx', `<b>${esc(name)}</b><p>${esc(line)}</p>`)); s.appendChild(el('i', 'more')); s.classList.add('in'); sayOpen = true; UI.saying = true; };
-  UI.sayClose = () => { if (!sayOpen) return false; sayOpen = false; UI.saying = false; $('#say').classList.remove('in'); return true; };
-
-  UI.toast = msg => { const t = el('div', 'toast', esc(msg)); document.body.appendChild(t); requestAnimationFrame(() => t.classList.add('in')); setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 2200); };
-  UI.banner = (big, small) => { document.querySelector('.banner')?.remove(); const b = el('div', 'banner', `<small>${esc(small)}</small><b>${esc(big)}</b>`); document.body.appendChild(b); requestAnimationFrame(() => b.classList.add('in')); setTimeout(() => { b.classList.remove('in'); setTimeout(() => b.remove(), 500); }, 2600); };
-  UI.fade = on => new Promise(r => { $('#fade').classList.toggle('in', on); setTimeout(r, 320); });
-
-  /* ── 자료 보기(화면 안에 띄움) ── */
-  function viewer(title, src, isVideo) {
-    const box = el('div', 'viewer'), url = encodeURI(src);
-    const bar = el('div', 'viewer-bar', `<b>${esc(title)}</b><a class="btn paper sm" href="${url}" target="_blank" rel="noopener">새 창으로</a>`);
-    const close = modal(box, 'wide'); bar.appendChild(xbtn(close)); box.appendChild(bar);
-    box.appendChild(isVideo ? Object.assign(el('video'), { src: url, controls: true, playsInline: true }) : Object.assign(el('iframe'), { src: url, title }));
+  /* 이야기: 그림 한 장씩 */
+  function story(p, b, id) {
+    const box = el('div', 'sheet story'), close = modal(box, '', { firm: true }), t = b.open.tale; let i = 0; box.innerHTML = `<div class="pic"></div><div class="tale"><div class="fc"></div><div><b>${esc(p.keeper.name)}</b><p></p></div></div>${teacherMemo(b)}<footer><span class="pips">${t.map(() => '<i></i>').join('')}</span><button class="btn main">다음</button></footer>`; box.appendChild(xbtn(close)); $('.fc', box).append(faceOf({ name: p.keeper.name }, 64));
+    const show = () => { const pic = $('.pic', box); pic.innerHTML = ''; pic.append(TOYS.still(p.id, Math.min(2, i))); type($('.tale p', box), t[i]); window.SND?.talk(t[i], p.keeper.name); $$('.pips i', box).forEach((d, k) => d.className = k <= i ? 'on' : ''); $('footer .btn', box).textContent = i < t.length - 1 ? '다음' : '알겠어요!'; };
+    $('footer .btn', box).onclick = () => { const q = $('.tale p', box); if (q.textContent.length < t[i].length) { clearInterval(sayT); q.textContent = t[i]; return; } if (i < t.length - 1) { i++; snd('pop'); show(); } else { UI.store?.set('seen', id, 1); close(); } }; box.go = () => $('footer .btn', box).click(); UI.store?.set('seen', id, 1); show();
   }
 
-  UI.view = viewer;
+  /* 만지는 체험물 */
+  function toy(p, b, id) {
+    const T = TOYS[p.id], s = T.init(); let had = [...(UI.store?.get('toys', id) || [])], raf = 0, alive = true, last = performance.now(), queue = '';
+    const box = el('div', 'sheet toy'), close = modal(box, '', { firm: true, stop: () => { alive = false; cancelAnimationFrame(raf); clearInterval(sayT); } });
+    box.innerHTML = `<header><p class="kicker">${esc(p.name)}</p><h2>${esc(T.name)}</h2></header><div class="cols"><div class="stage"><canvas></canvas></div><ol class="goals">${T.goals.map((g, i) => `<li data-i="${i}"><i></i><span>${esc(g)}</span></li>`).join('')}</ol><div class="tale"><div class="fc"></div><div><b>${esc(p.keeper.name)}</b><p></p></div></div><div class="btns"></div></div>`; box.appendChild(xbtn(close)); $('.fc', box).append(faceOf({ name: p.keeper.name }, 56));
+    /* 원래 있던 활동(트러스 3D 실험실과 사용법 영상)은 그대로 이어서 연다 */
+    const more = p.books.filter(k => k.state === 'ready' && !k.teacher && ['page', 'video'].includes(k.open?.type)); if (more.length) { const d = el('div', 'labs', '<b>더 크게 지어 보기</b>'); more.forEach(k => { const e = el('button', 'btn sm', esc(k.title)); e.onclick = () => UI.book(p, k); d.appendChild(e); }); $('.goals', box).appendChild(d); }
+    const cv = $('canvas', box), bt = $('.btns', box), say = m => { queue = m; type($('.tale p', box), m); window.SND?.talk(m, p.keeper.name); };
+    const goals = () => { const n = [0, 1, 2].findIndex(i => !had[i]); $$('.goals li', box).forEach((l, i) => l.className = had[i] ? 'done' : i === n ? 'now' : ''); };
+    const api = { say, pop: () => snd('pop'), no: () => { snd('no'); shake($('.stage', box)); }, has: i => !!had[i], done(i) { if (had[i]) return; had[i] = 1; UI.store?.set('toys', id, [0, 1, 2].map(k => had[k] ? 1 : 0)); snd('done'); goals(); $(`.goals li[data-i="${i}"]`, box).classList.add('hit'); if ([0, 1, 2].every(k => had[k])) finish(); } };
+    const btns = () => { bt.innerHTML = ''; for (const x of T.btns(s)) { if (x.br) bt.appendChild(el('i', 'br')); const e = el('button', 'btn sm' + (x.main ? ' main' : '') + (x.on ? ' on' : ''), esc(x.label)); e.disabled = !!x.off; e.onclick = () => { T.press(s, x.k, api); snd(x.main ? 'pop' : 'step', 1); btns(); }; bt.appendChild(e); } };
+    const finish = () => setTimeout(() => { if (!alive || $('.fin', box)) return; const lk = UI.locksOf(p).find(l => !UI.bookDone(p, l)), f = el('div', 'fin', `<b>미션 완료!</b><span>${lk ? '이제 자물쇠를 열면 이 집에 불이 켜져요.' : '모두 해냈어요.'}</span>`), g = el('button', 'btn main', lk ? '자물쇠 열러 가기' : '돌아가기'); g.prepend(icon(lk ? 'lock' : 'star', 2)); g.onclick = () => { close(); if (lk) setTimeout(() => UI.book(p, lk), 220); }; f.appendChild(g); box.appendChild(f); f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 900);
+    cv.onpointerdown = e => { const r = cv.getBoundingClientRect(); T.tap?.(s, (e.clientX - r.left) / r.width * 240, (e.clientY - r.top) / r.height * 140, api); btns(); };
+    const loop = now => { if (!alive) return; const dt = Math.min(.05, (now - last) / 1000); last = now; const ch = T.tick?.(s, dt, api); TOYS.paint(cv, p.id, s, now / 1000); if (loop.ch && !ch) btns(); loop.ch = ch; raf = requestAnimationFrame(loop); };
+    goals(); btns(); say(T.intro); loop(last); UI.toy = { s, T, api, btns, box }; if ([0, 1, 2].every(k => had[k])) finish();
+  }
 
-  /* ── 한 회의 탐험: 책 하나를 마쳤나, 건물에 불이 켜졌나 ── */
-  UI.stepDone = (p, i) => {
-    const b = p.books[i], id = p.id + ':' + i, g = k => UI.store?.get(k, id); if (b.state !== 'ready') return false;
-    return b.kind === 'lock' ? !!g('solved') : b.kind === 'note' ? (g('notes') || []).some(v => v && v.trim()) : !!g('seen');
-  };
-  UI.tasks = p => p.books.map((b, i) => i).filter(i => p.books[i].state === 'ready' && p.books[i].kind !== 'guide');
-  UI.placeLit = p => { const t = UI.tasks(p); return t.length > 0 && t.every(i => UI.stepDone(p, i)); };
-  const VERB = { story: '이야기 듣기', lab: '실험하기', lock: '자물쇠 풀기', note: '수첩 쓰기', guide: '선생님 안내' };
-  /* 방 안 오른쪽의 '오늘의 탐험': 수수께끼와 차례. 누르면 그 책이 열린다 */
-  UI.quest = q => {
-    const box = $('#quest'); if (!q) { box.classList.remove('in'); return; }
-    const done = q.items.filter(x => x.state === 'done').length, all = q.items.filter(x => x.state !== 'planned').length;
-    const now = q.items.find(x => x.state === 'now');
-    box.innerHTML = `<header><small class="kicker">오늘의 탐험</small><button class="fold" aria-label="목록 펼치기·접기"></button></header><p class="riddle"><small>${esc(q.keeper || '')}의 수수께끼</small>${esc(q.riddle)}</p>` +
-      (q.items.length ? `<div class="dots">${q.items.map((x, i) => `<i class="s-${x.state}" data-i="${i}">${x.state === 'done' ? '' : x.n}</i>`).join('')}</div>${now ? `<p class="cur">지금 · ${esc(VERB[now.kind])}<b>${esc(now.title)}</b></p>` : ''}` : '') +
-      (q.items.length ? `<ol>${q.items.map((x, i) => `<li class="s-${x.state}" data-i="${i}"><i>${x.state === 'done' ? '' : x.n}</i><span><small>${esc(VERB[x.kind])}${x.state === 'planned' ? ' · 준비 중' : ''}</small>${esc(x.title)}</span></li>`).join('')}</ol>` : '') +
-      (all ? `<p class="goal${q.lit ? ' lit' : ''}">${q.lit ? '★ 건물에 불이 켜졌어요' : `다 마치면 건물에 불이 켜져요 <b>${done} / ${all}</b>`}</p>` : `<p class="goal">이번 수업 자료는 준비 중이에요.<br>${esc(q.date || '')} 수업에서 열려요.</p>`);
-    box.querySelectorAll('li, .dots i').forEach(li => li.onclick = () => UI.on.step?.(+li.dataset.i));
-    $('.fold', box).onclick = () => box.classList.toggle('open');
-    box.classList.toggle('empty', !q.items.length);
-    box.classList.add('in');
-  };
+  /* 자물쇠 */
+  const norm = v => String(v).replace(/\s|개|번|명|쌍|㎡|m²|m2|%|약|점/gi, '').toLowerCase();
+  const padlock = open => { const c = PX.make(40, 46, P => { const y = open ? -5 : 0; P.r(9, 8 + y, 4, 16, '#2f2b2a').r(27, 8 + y, 4, open ? 9 : 16, '#2f2b2a').r(12, 5 + y, 16, 4, '#2f2b2a').r(10, 9 + y, 2, 14, '#b8b09c').r(28, 9 + y, 2, open ? 7 : 14, '#8f8978').r(13, 6 + y, 14, 2, '#d5cfba'); P.r(4, 20, 32, 24, '#2f2b2a').r(5, 21, 30, 22, '#e8b84a').r(5, 21, 30, 2, '#ffe39a').r(5, 40, 30, 3, '#c98a2b').r(32, 23, 3, 17, '#d29a34').ell(20, 30, 4, 4, '#2f2b2a').r(19, 32, 3, 7, '#2f2b2a'); }); c.className = 'pix'; c.style.width = '100px'; return c; };
+  function lock(p, b, id) {
+    const o = b.open, box = el('div', 'sheet lock'), close = modal(box); let miss = 0; box.innerHTML = `<div class="pad"></div><div class="body"><p class="kicker">${esc(p.name)}의 자물쇠</p><h2>${esc(b.title)}</h2><p class="q">${esc(o.q)}</p><div class="answer"><input type="text" maxlength="12" aria-label="답" placeholder="답" autocomplete="off"><button class="btn main">열쇠 돌리기</button></div><p class="hint" hidden></p><div class="why" hidden><b>열렸다!</b><p>${esc(o.why || '')}</p><button class="btn main">좋아요</button></div>${teacherMemo(b)}</div>`; box.appendChild(xbtn(close));
+    const inp = $('input', box), hint = $('.hint', box), why = $('.why', box), pad = $('.pad', box), ok = () => { pad.replaceChildren(padlock(true)); why.hidden = false; hint.hidden = true; $('.answer', box).hidden = true; box.classList.add('solved'); }; pad.append(padlock(false)); $('.why .btn', box).onclick = close;
+    const go = () => { if (!inp.value.trim()) { inp.focus(); return; } if (norm(inp.value) === norm(o.answer)) { UI.store?.set('solved', id, 1); snd('done'); ok(); } else { snd('no'); shake(box); hint.hidden = false; hint.textContent = ++miss < 2 ? '아직 안 열려요. 다시 생각해 볼까요?' : '힌트 · ' + (o.hint || ''); inp.select(); } };
+    $('.answer .btn', box).onclick = go; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); }; if (UI.store?.get('solved', id)) ok(); else if (!document.body.classList.contains('touch')) setTimeout(() => inp.focus(), 240);
+  }
 
-  /* ── 책 펼치기 ── */
-  UI.book = (place, book) => {
-    const k = W.kinds[book.kind], id = place.id + ':' + place.books.indexOf(book), box = el('div', 'tome book'), L = el('div', 'page left'), R = el('div', 'page right'); box.appendChild(el('div', 'ribbons', '<i></i><i></i><i></i>'));
-    const close = modal(box); box.append(xbtn(close), L, R); if (book.state === 'ready') UI.store?.set('seen', id, 1);
-    L.append(cover(book.kind, 4)); L.appendChild(el('div', '', `<span class="chip k-${book.kind}">${esc(k.name)}</span><h2>${esc(book.title)}</h2><p>${esc(book.text)}</p>${book.from ? `<p class="from">${esc(book.from)}</p>` : ''}<p class="where-in">${esc(place.no)} · ${esc(place.name)}</p>`));
-    const o = book.open;
-    if (book.state !== 'ready' || !o) {
-      R.classList.add('rest');
-      R.innerHTML = book.state === 'planned' ? `<i class="seal"></i><h3>아직 덮여 있는 책</h3><p>구상과 메모는 있어요.<br>자료가 들어오면 펼쳐집니다.</p>` : `<i class="seal none"></i><h3>빈 받침</h3><p>여기에 놓일 자료를 기다리고 있어요.</p>`;
-      R.appendChild(el('p', 'how', `<b>${esc(k.name)}</b> ${esc(k.what)}.<br>${esc(k.ex)}`));
-    } else if (o.type === 'page' || o.type === 'video' || o.type === 'link') {
-      R.classList.add('rest');
-      R.innerHTML = `<i class="seal open"></i><h3>${o.type === 'video' ? '영상이 들어 있어요' : o.type === 'link' ? '바깥 자료로 이어져요' : '자료가 들어 있어요'}</h3><p>${esc(k.what)}.</p>`;
-      const b = el('button', 'btn gold', o.type === 'video' ? '영상 보기' : '펼치기');
-      b.onclick = () => { UI.store?.set('seen', id, 1); if (o.type === 'link') window.open(o.url, '_blank', 'noopener'); else viewer(book.title, o.src, o.type === 'video'); };
-      R.appendChild(b);
-    } else if (o.type === 'lock') {
-      const solved = UI.store?.get('solved', id);
-      R.innerHTML = `<h3>자물쇠</h3><p class="q">${esc(o.q)}</p><div class="answer"><input type="text" inputmode="text" maxlength="12" aria-label="답" placeholder="답"><button class="btn gold sm">열쇠 넣기</button></div><p class="hint" hidden>${esc(o.hint || '')}</p><div class="why" hidden><b>열렸다!</b><p>${esc(o.why || '')}</p></div>`;
-      const inp = $('input', R), why = $('.why', R), hint = $('.hint', R), norm = s => String(s).replace(/\s|개|번|명/g, '').toLowerCase();
-      const ok = () => { why.hidden = false; hint.hidden = true; R.classList.add('solved'); inp.value = o.answer; inp.disabled = true; $('.answer button', R).disabled = true; };
-      const tryIt = () => { if (norm(inp.value) === norm(o.answer)) { UI.store?.set('solved', id, 1); ok(); } else { hint.hidden = false; R.classList.remove('shake'); void R.offsetWidth; R.classList.add('shake'); } };
-      $('.answer button', R).onclick = tryIt; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') tryIt(); };
-      if (solved) ok();
-    } else if (o.type === 'note') {
-      const saved = UI.store?.get('notes', id) || [];
-      R.innerHTML = `<h3>수첩</h3>` + o.fields.map((f, i) => `<label><span>${esc(f)}</span><textarea rows="2" data-i="${i}">${esc(saved[i] || '')}</textarea></label>`).join('') + `<p class="from">${window.SYNC?.on ? '적은 글은 이 기기에 저장되고, 선생님 기록장으로도 보내집니다.' : '적은 글은 이 기기에만 남습니다.'} 이름이나 학교는 적지 마세요.</p>`;
-      R.oninput = () => UI.store?.set('notes', id, [...R.querySelectorAll('textarea')].map(t => t.value));
-      R.onkeydown = e => e.stopPropagation();
-    }
+  /* 수첩 */
+  function note(p, b, id) { const box = el('div', 'sheet notebook'), close = modal(box), v = UI.store?.get('notes', id) || []; box.append(xbtn(close), el('div', '', `<p class="kicker">${esc(p.name)}</p><h2>${esc(b.title)}</h2>` + b.open.fields.map((f, i) => `<label><span>${esc(f)}</span><textarea rows="2" data-i="${i}">${esc(v[i] || '')}</textarea></label>`).join('') + `<p class="fine">${window.SYNC?.on ? '적은 글은 이 기기에 저장되고, 선생님 기록장으로도 보내집니다.' : '적은 글은 이 기기에만 남습니다.'} 이름이나 학교는 적지 마세요.</p>${teacherMemo(b)}`)); box.oninput = () => UI.store?.set('notes', id, $$('textarea', box).map(t => t.value)); box.onkeydown = e => { if (e.key !== 'Escape') e.stopPropagation(); }; }
+
+  /* ── 숨은 비밀 ── */
+  const copy = (src, w) => { const c = PX.cv(src.width, src.height); PX.ctx(c).drawImage(src, 0, 0); c.className = 'pix'; c.style.width = w + 'px'; return c; };
+  UI.egg = (e, n, first) => { const box = el('div', 'sheet egg'), close = modal(box), all = EGGS.list.length; box.append(xbtn(close), copy(e.c, 96), el('div', '', `<p class="kicker">${first ? '비밀을 찾았어요!' : '숨은 비밀'} · ${n} / ${all}</p><h2>${esc(e.name)}</h2><p>${esc(e.text)}</p>${first && n === all ? '<p class="memoline">비밀을 모두 찾았어요! 하늘을 올려다보세요. 무지개가 떴어요.</p>' : ''}`)); };
+
+  /* ── 방 도감 ── */
+  UI.atlas = ({ teacher, isOpen, here, eggs = {} }) => {
+    const box = el('div', 'sheet atlas'), close = modal(box, 'wide'), st = UI.progress(teacher); box.append(xbtn(close), el('header', '', `<p class="kicker">${esc(W.sub)}</p><h2>방 도감</h2><p class="fine">불을 밝히면 방의 색이 바뀌어요. 방을 누르면 그 집 앞으로 가요. <b>${st.lit} / ${st.places}</b></p>`)); const eg = el('div', 'eggs', `<span>숨은 비밀 <b>${Object.keys(eggs).length} / ${EGGS.list.length}</b></span>`); EGGS.list.forEach(e => { const b = el('button', eggs[e.id] ? 'got' : ''); b.append(copy(e.c, 32)); b.disabled = !eggs[e.id]; b.title = eggs[e.id] ? e.name : '아직 못 찾았어요'; b.onclick = () => UI.egg(e, Object.keys(eggs).length); eg.appendChild(b); }); box.appendChild(eg); const grid = el('div', 'rooms'); box.appendChild(grid);
+    for (const p of W.places) { const lit = UI.placeLit(p), open = isOpen(p), went = !!UI.store?.get('visited', p.id), card = el('article', 'rm' + (lit ? ' lit' : '') + (open ? '' : ' shut') + (here === p.id ? ' here' : '')), b = el('button', 'shot'); const r = ROOM.ids.includes(p.id);
+      card.innerHTML = r ? strip(ROOM.build(p.id, lit).pal) : strip(['#fbf8ee', '#a2ada3', '#8b978f', '#66736e', '#9fd4d6', '#c5a9d6']); const c = r ? ROOM.shot(p.id, lit, went || teacher ? 0 : .55) : TILE.shot(p.id, false, true); c.className = 'pix'; b.appendChild(c); b.disabled = !open; b.onclick = () => { close(); UI.on.travel?.(p.id); }; card.append(b, el('div', 'cap', `<b>${esc(p.name)}</b><small>${esc(p.no)}${teacher ? ' · ' + esc(p.date) : ''}</small><span class="num">${no2(p)}</span>`), el('p', 'fine', p.sealed ? '다음 탐험에서 열려요' : !open ? '아직 안개 속이에요' : lit ? '불 밝힘' : went ? esc(p.riddle) : '아직 가 보지 않았어요'));
+      if (teacher) { const l = el('div', 'mats'); l.append(el('small', '', esc(p.lesson))); p.books.forEach(k => { const e = el('button', 'mat s-' + k.state, `<i></i>${esc(k.title)}`); e.onclick = () => UI.book(p, k); l.appendChild(e); }); card.appendChild(l); } grid.appendChild(card); }
   };
 
-  /* ── 분류표 ── */
-  UI.atlas = ({ teacher, isOpen, here }) => {
-    const box = el('div', 'tome atlas'), close = modal(box, 'wide'); box.appendChild(el('div', 'ribbons', '<i></i><i></i>')); box.appendChild(xbtn(close));
-    const books = W.places.flatMap(p => p.books.filter(b => teacher || b.kind !== 'guide')), cnt = s => books.filter(b => b.state === s).length;
-    const head = el('header', '', `<p class="kicker">${esc(W.sub)}</p><h2>${esc(W.title)} 분류표</h2>
-      <div class="sum"><span><b>${W.places.length}</b>건물</span><span><b>${books.length}</b>책</span><span class="s-ready"><b>${cnt('ready')}</b>펼친 책</span><span class="s-planned"><b>${cnt('planned')}</b>덮인 책</span><span class="s-empty"><b>${cnt('empty')}</b>빈 받침</span></div>`);
-    const legend = el('div', 'legend');
-    for (const [id, k] of Object.entries(W.kinds)) { if (k.teacher && !teacher) continue; const d = el('div', 'lg'); d.append(cover(id, 2), el('div', '', `<b>${esc(k.name)}</b><small>${esc(k.what)}</small>`)); legend.appendChild(d); }
-    const jobs = el('div', 'legend jobs-lg'); W.jobs.forEach(j => { const d = el('div', 'lg'); d.append(face(SPR.job(j.id), 2), el('div', '', `<b>${esc(j.name)} · ${esc(j.role)}</b><small>${esc(j.line)}</small>`)); jobs.appendChild(d); });
-    const body = el('div', 'acts'); body.append(el('h3', 'sec', '책의 갈래'), legend, el('h3', 'sec', '직업 = 모둠에서 맡는 일'), jobs);
-    for (const a of W.acts) {
-      const ps = W.places.filter(p => p.act === a.id); if (!ps.length) continue;
-      body.appendChild(el('h3', 'sec isle', `${esc(a.isle)}<span class="chip">${esc(a.name)}</span><small>${esc(a.line)}</small>`));
-      for (const p of ps) {
-        const open = isOpen(p), card = el('article', 'place' + (open ? '' : ' shut') + (here === p.id ? ' here' : ''));
-        card.innerHTML = `<div class="top"><span class="no">${esc(p.no)}</span><span class="date">${esc(p.date)}</span>${p.sealed ? '<span class="chip dim">닫힌 곳</span>' : open ? '' : '<span class="chip dim">안개</span>'}</div><h4>${esc(p.name)}</h4><p class="lesson">${esc(p.lesson)}</p><p class="riddle">${esc(p.riddle)}</p><div class="math">${p.math.map(m => `<span class="chip">${esc(m)}</span>`).join('')}</div><div class="shelf"></div>`;
-        const shelf = $('.shelf', card);
-        p.books.forEach(b => { if (b.kind === 'guide' && !teacher) return; const btn = el('button', 'bk s-' + b.state); btn.title = `${W.kinds[b.kind].name} · ${b.title} · ${STATE[b.state]}`; btn.append(cover(b.kind, 2), el('span', '', esc(b.title))); btn.onclick = () => UI.book(p, b); shelf.appendChild(btn); });
-        if (!p.sealed) { const go = el('button', 'btn teal sm go', '가 보기'); go.onclick = () => { close(); UI.on.travel?.(p.id); }; card.appendChild(go); }
-        body.appendChild(card);
-      }
-      if (a.id === 'two') body.appendChild(el('article', 'place gap', `<div class="top"><span class="no">${esc(W.gap.no)}</span><span class="chip dim">과학 수업</span></div><h4>${esc(W.gap.name)}</h4><p class="lesson">${esc(W.gap.text)}</p>`));
-    }
-    box.append(head, body);
-  };
-
-  /* ── 탐험 기록: 성취와 소감 ── */
-  UI.progress = teacher => {
-    const g = (k, id) => UI.store?.get(k, id), per = W.places.filter(p => !p.sealed).map(p => {
-      const ready = p.books.map((b, i) => [b, p.id + ':' + i]).filter(([b]) => b.state === 'ready' && (teacher || b.kind !== 'guide'));
-      const wrote = id => (g('notes', id) || []).some(v => v && v.trim());
-      return { p, visited: !!g('visited', p.id), lit: UI.placeLit(p), ready: ready.length, seen: ready.filter(([, id]) => g('seen', id)).length, locks: ready.filter(([b]) => b.kind === 'lock').length, solved: ready.filter(([b, id]) => b.kind === 'lock' && g('solved', id)).length, notes: ready.filter(([b, id]) => b.kind === 'note' && wrote(id)).length, memo: g('memo', p.id) || '' };
-    });
-    const sum = k => per.reduce((a, x) => a + x[k], 0);
-    return { per, visited: per.filter(x => x.visited).length, lit: per.filter(x => x.lit).length, places: per.length, seen: sum('seen'), solved: sum('solved'), wrote: sum('notes') + per.filter(x => x.memo.trim()).length };
-  };
-  UI.record = ({ me, look, sheet, teacher }) => {
-    const box = el('div', 'tome atlas record'), close = modal(box, 'wide'); box.appendChild(el('div', 'ribbons', '<i></i><i></i>')); box.appendChild(xbtn(close));
-    const st = UI.progress(teacher), j = jobOf(look.job), S = window.SYNC;
-    const head = el('header', 'rec-head'); head.append(face(sheet, 3), el('div', '', `<p class="kicker">탐험 기록</p><h2>${esc(me?.nick || j.name)}</h2><div class="sum"><span>${esc([me?.team, j.name + ' · ' + j.role].filter(Boolean).join(' · '))}</span></div>
-      <div class="sum"><span class="s-ready"><b>${st.lit}</b>/ ${st.places} 불 밝힌 건물</span><span><b>${st.seen}</b>펼친 책</span><span><b>${st.solved}</b>푼 자물쇠</span><span><b>${st.wrote}</b>쓴 글</span></div>`));
-    const sync = el('div', 'sync'), body = el('div', 'acts');
-    const paintSync = () => { if (!S?.on) { sync.innerHTML = '<i class="dot off"></i><span>이 기기에만 저장하고 있어요.</span>'; return; } const n = S.pending(), t = S.last ? new Date(S.last).toTimeString().slice(0, 5) : ''; sync.innerHTML = `<i class="dot ${S.fail ? 'bad' : n ? 'wait' : 'ok'}"></i><span>${S.fail ? '선생님 기록장에 보내지 못했어요. 인터넷을 확인해 주세요.' : n ? `선생님 기록장으로 보내는 중 · ${n}건` : t ? `선생님 기록장에 보냈어요 · ${t}` : '선생님 기록장과 이어져 있어요.'}</span><button class="btn paper sm">지금 보내기</button>`; sync.querySelector('button').onclick = () => S.now(); };
-    paintSync(); if (S) S.onchange = () => sync.isConnected && paintSync();
-    for (const a of W.acts) {
-      const rows = st.per.filter(x => x.p.act === a.id); if (!rows.length) continue;
-      body.appendChild(el('h3', 'sec isle', `${esc(a.isle)}<span class="chip">${esc(a.name)}</span>`));
-      for (const x of rows) {
-        const card = el('article', 'place' + (x.visited ? ' here' : ' shut'));
-        card.innerHTML = `<div class="top"><span class="no">${esc(x.p.no)}</span><span class="stamp">${x.lit ? '★ 불 밝힘' : x.visited ? '다녀옴' : '아직'}</span></div><h4>${esc(x.p.name)}</h4><div class="math"><span class="chip">책 ${x.seen} / ${x.ready}</span>${x.locks ? `<span class="chip">자물쇠 ${x.solved} / ${x.locks}</span>` : ''}${x.notes ? '<span class="chip">수첩 씀</span>' : ''}</div>` + (x.visited ? `<label class="memo"><span>소감 — 알게 된 것, 궁금해진 것</span><textarea rows="2" maxlength="600">${esc(x.memo)}</textarea></label>` : '<p class="riddle">다녀오면 소감을 적을 수 있어요.</p>');
-        const ta = card.querySelector('textarea'); if (ta) ta.oninput = () => UI.store?.set('memo', x.p.id, ta.value);
-        body.appendChild(card);
-      }
-    }
-    body.onkeydown = e => e.stopPropagation();
-    box.append(head, sync, body);
+  /* ── 탐험 기록 ── */
+  UI.progress = teacher => { const g = (k, id) => UI.store?.get(k, id), per = W.places.filter(p => !p.sealed).map(p => { const t = UI.toyOf(p), d = t ? (g('toys', bid(p, t)) || []) : []; const rd = p.books.filter(b => b.state === 'ready' && (teacher || !b.teacher)); return { p, visited: !!g('visited', p.id), lit: UI.placeLit(p), toys: d.filter(Boolean).length, seen: rd.filter(b => g('seen', bid(p, b))).length, locks: UI.locksOf(p).length, solved: rd.filter(b => b.kind === 'lock' && g('solved', bid(p, b))).length, notes: rd.filter(b => b.kind === 'note' && UI.bookDone(p, b)).length, memo: g('memo', p.id) || '' }; }), sum = k => per.reduce((a, x) => a + x[k], 0); return { per, visited: per.filter(x => x.visited).length, lit: per.filter(x => x.lit).length, places: per.length, seen: sum('seen'), toys: sum('toys'), solved: sum('solved'), wrote: sum('notes') + per.filter(x => x.memo.trim()).length }; };
+  UI.record = ({ me, look, teacher }) => {
+    const box = el('div', 'sheet record'), close = modal(box, 'wide'), st = UI.progress(teacher), j = jobOf(look.job), S = window.SYNC; box.appendChild(xbtn(close)); const head = el('header', 'rec-head'); head.append(crit({ job: look.job }, 1, 0, 2), el('div', '', `<p class="kicker">탐험 기록</p><h2>${esc(me?.nick || j.name)}</h2><p class="fine">${esc([me?.team, j.name + ' · ' + j.role].filter(Boolean).join(' · '))}</p>`), el('div', 'sums', `<span><b>${st.lit}</b>불 밝힌 집</span><span><b>${st.toys}</b>마친 미션</span><span><b>${st.solved}</b>연 자물쇠</span><span><b>${st.wrote}</b>쓴 글</span>`));
+    const sync = el('div', 'sync'), paintSync = () => { if (!S?.on) { sync.innerHTML = '<i class="dot"></i><span>이 기기에만 저장하고 있어요.</span>'; return; } const n = S.pending(), t = S.last ? new Date(S.last).toTimeString().slice(0, 5) : ''; sync.innerHTML = `<i class="dot ${S.fail ? 'bad' : n ? 'wait' : 'ok'}"></i><span>${S.fail ? '선생님 기록장에 보내지 못했어요. 인터넷을 확인해 주세요.' : n ? `선생님 기록장으로 보내는 중 · ${n}건` : t ? `선생님 기록장에 보냈어요 · ${t}` : '선생님 기록장과 이어져 있어요.'}</span><button class="btn sm">지금 보내기</button>`; $('button', sync).onclick = () => S.now(); }; paintSync(); if (S) S.onchange = () => sync.isConnected && paintSync();
+    const list = el('div', 'reclist'); for (const x of st.per) { const r = el('article', 'rec' + (x.lit ? ' lit' : x.visited ? '' : ' shut')); r.innerHTML = `<div class="top"><span class="num">${no2(x.p)}</span><b>${esc(x.p.name)}</b><span class="chips"><em class="${x.toys === 3 ? 'done' : ''}">미션 ${x.toys}/3</em><em class="${x.solved ? 'done' : ''}">자물쇠</em><em class="${x.notes ? 'done' : ''}">수첩</em></span></div>${x.visited ? `<textarea rows="2" maxlength="600" placeholder="소감 — 알게 된 것, 궁금해진 것">${esc(x.memo)}</textarea>` : ''}`; const ta = $('textarea', r); if (ta) ta.oninput = () => UI.store?.set('memo', x.p.id, ta.value); list.appendChild(r); } list.onkeydown = e => { if (e.key !== 'Escape') e.stopPropagation(); }; box.append(head, sync, list);
   };
 
   /* ── 설정 ── */
-  UI.settings = (s) => {
-    const box = el('div', 'tome settings'), close = modal(box); box.appendChild(xbtn(close));
-    box.appendChild(el('div', '', `<h2>설정</h2>
-      <label class="tog"><input type="checkbox" data-k="teacher" ${s.teacher ? 'checked' : ''}><i></i><span><b>선생님 보기</b><small>길잡이의 책(운영 안내 · 참고 메모)이 함께 보입니다.</small></span></label>
-      <label class="tog"><input type="checkbox" data-k="lite" ${s.lite ? 'checked' : ''}><i></i><span><b>가볍게 보기</b><small>흐림과 연기 효과를 끕니다. 기기가 느릴 때.</small></span></label>
-      <div class="row"><button class="btn wine sm" data-a="job">다시 꾸미기</button><button class="btn paper sm" data-a="home">섬 입구로</button><button class="btn paper sm" data-a="reset">기록 지우기</button></div>
-      <p class="from">${window.SYNC?.on ? '기록(방문 · 푼 자물쇠 · 수첩 · 소감)은 이 기기에 저장되고, 선생님의 구글 시트로도 보내집니다.' : '기록(방문 · 푼 자물쇠 · 수첩 · 소감)은 이 기기에만 저장됩니다.'}</p>`));
-    box.onchange = e => { const k = e.target.dataset.k; if (k) UI.on.setting?.(k, e.target.checked); };
-    box.onclick = e => { const a = e.target.dataset?.a; if (!a) return; close(); UI.on.setting?.(a, true); };
+  UI.settings = s => {
+    const box = el('div', 'sheet settings'), close = modal(box), tog = (k, on, b, t) => `<label class="tog"><input type="checkbox" data-k="${k}" ${on ? 'checked' : ''}><i></i><span><b>${b}</b><small>${t}</small></span></label>`; box.append(xbtn(close), el('div', '', `<h2>설정</h2>${tog('sound', s.sound !== false, '소리', '배경음과 효과음을 켭니다.')}<div class="seg"><b>하늘</b><span>${[['auto', '시계 따라'], ['day', '낮'], ['dusk', '노을'], ['night', '밤']].map(([k, n]) => `<button data-sky="${k}" aria-pressed="${(s.sky || 'auto') === k}">${n}</button>`).join('')}</span></div>${tog('teacher', s.teacher, '선생님 보기', '발표자료 20장과 구상 메모, 운영 안내가 함께 보입니다.')}${tog('lite', s.lite, '가볍게 보기', '꽃잎·연기·빛을 줄입니다. 기기가 느릴 때.')}<div class="row"><button class="btn sm" data-a="job">다시 꾸미기</button><button class="btn sm" data-a="home">섬 입구로</button><button class="btn sm" data-a="reset">기록 지우기</button></div><p class="fine">${window.SYNC?.on ? '기록은 이 기기에 저장되고, 선생님의 구글 시트로도 보내집니다.' : '기록은 이 기기에만 저장됩니다.'}</p>`));
+    box.onchange = e => { const k = e.target.dataset.k; if (k) UI.on.setting?.(k, e.target.checked); }; box.onclick = e => { const k = e.target.dataset?.sky; if (k) { UI.on.setting?.('sky', k); $$('[data-sky]', box).forEach(b => b.setAttribute('aria-pressed', b.dataset.sky === k)); snd('pop'); return; } const a = e.target.dataset?.a; if (!a) return; if (a === 'reset' && !e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '정말 지울까요?'; e.target.classList.add('main'); return; } close(); UI.on.setting?.(a, true); };
   };
 
-  /* ── 터치 조작 ── */
+  /* ── 단추와 터치 ── */
+  for (const [id, k, name, ev] of [['btnMap', 'book', '도감', 'atlas'], ['btnRec', 'pen', '기록', 'record'], ['btnSnd', 'note', '소리', 'sound'], ['btnSet', 'gear', '설정', 'settingsOpen']]) { const b = $('#' + id); b.append(icon(k, 2), el('span', '', name)); b.setAttribute('aria-label', name); b.addEventListener('click', e => { e.currentTarget.blur(); UI.on[ev]?.(); }); }
+  UI.soundIcon = on => $('#btnSnd canvas').replaceWith(icon(on ? 'note' : 'mute', 2));
   const pad = $('#pad'), knob = $('#pad i'); let pid = null, cx = 0, cy = 0;
-  const move = e => { const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy), m = 40, k = d > m ? m / d : 1; knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; UI.stick.x = d < 8 ? 0 : dx * k / m; UI.stick.y = d < 8 ? 0 : dy * k / m; };
-  pad.addEventListener('pointerdown', e => { pid = e.pointerId; pad.setPointerCapture(pid); const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; pad.classList.add('on'); move(e); e.preventDefault(); });
-  pad.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
-  const up = e => { if (e.pointerId !== pid) return; pid = null; UI.stick.x = UI.stick.y = 0; knob.style.transform = ''; pad.classList.remove('on'); };
-  pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
-  $('#act').addEventListener('click', () => UI.on.act?.());
-  $('#btnMap').addEventListener('click', () => UI.on.atlas?.()); $('#btnSit').addEventListener('click', e => { UI.on.sit?.(); e.currentTarget.blur(); }); $('#btnWave').addEventListener('click', e => { UI.on.wave?.(); e.currentTarget.blur(); }); $('#btnRec').addEventListener('click', () => UI.on.record?.()); $('#btnSet').addEventListener('click', () => UI.on.settingsOpen?.());
-  $('#say').addEventListener('click', () => UI.on.act?.());
-  const touch = () => document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || innerWidth < 720);
-  touch(); addEventListener('resize', touch);
+  const move = e => { const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy), m = 38, k = d > m ? m / d : 1; knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; UI.stick.x = d < 8 ? 0 : dx * k / m; UI.stick.y = d < 8 ? 0 : dy * k / m; };
+  pad.addEventListener('pointerdown', e => { pid = e.pointerId; pad.setPointerCapture(pid); const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; pad.classList.add('on'); move(e); e.preventDefault(); }); pad.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
+  const up = e => { if (e.pointerId !== pid) return; pid = null; UI.stick.x = UI.stick.y = 0; knob.style.transform = ''; pad.classList.remove('on'); }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+  $('#act').addEventListener('click', () => UI.on.act?.()); $('#say').addEventListener('click', () => UI.on.act?.());
+  const touch = () => document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || innerWidth < 640); touch(); addEventListener('resize', touch);
 })();
