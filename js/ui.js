@@ -29,7 +29,6 @@
   UI.closeTop = () => { const m = modals[modals.length - 1]; if (!m) return false; m.close(); return true; };
   const xbtn = close => { const b = el('button', 'x', '<i></i>'); b.setAttribute('aria-label', '닫기'); b.onclick = close; return b; };
   const strip = pal => `<div class="strip">${pal.map(c => `<i style="background:${c}"></i>`).join('')}</div>`;
-  const no2 = p => String(W.places.indexOf(p) + 1).padStart(2, '0');
 
   /* ── 첫 화면 ── */
   const jobOf = id => W.jobs.find(j => j.id === id) || W.jobs[0];
@@ -75,7 +74,7 @@
   UI.say = (name, line, spec) => { const s = $('#say'); s.innerHTML = ''; if (spec) s.appendChild(faceOf(spec, 84)); const p = el('p'), tx = el('div', 'tx', `<b>${esc(name)}</b>`); tx.appendChild(p); s.append(tx, el('i', 'more')); type(p, line); window.SND?.talk(line, name); s.classList.add('in'); UI.saying = true; document.body.classList.add('saying'); };
   UI.sayClose = () => { if (!UI.saying) return false; const p = $('#say p'); if (p && p.textContent.length < full.length) { clearInterval(sayT); p.textContent = full; return true; } UI.saying = false; clearInterval(sayT); $('#say').classList.remove('in'); document.body.classList.remove('saying'); const f = UI.after; UI.after = null; f?.(); return true; };
   UI.toast = msg => { $('.toast')?.remove(); const t = el('div', 'toast', esc(msg)); document.body.appendChild(t); requestAnimationFrame(() => t.classList.add('in')); setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 2400); };
-  UI.banner = (big, small, lit) => { $('.banner')?.remove(); const b = el('div', 'banner' + (lit ? ' lit' : ''), `<small>${esc(small)}</small><b>${esc(big)}</b>`); if (lit) b.prepend(icon('star', 3)); document.body.appendChild(b); requestAnimationFrame(() => b.classList.add('in')); setTimeout(() => { b.classList.remove('in'); setTimeout(() => b.remove(), 500); }, lit ? 3600 : 2400); };
+  UI.banner = (big, small, lit, col) => { $('.banner')?.remove(); const b = el('div', 'banner' + (lit ? ' lit' : ''), `<small>${esc(small)}</small><b>${esc(big)}</b>`); if (lit) b.prepend(icon('star', 3)); if (col) { b.classList.add('zone'); b.style.setProperty('--zc', col); } document.body.appendChild(b); requestAnimationFrame(() => b.classList.add('in')); setTimeout(() => { b.classList.remove('in'); setTimeout(() => b.remove(), 500); }, lit ? 3600 : 2400); };
   UI.fade = on => new Promise(r => { $('#fade').classList.toggle('in', on); setTimeout(r, 340); });
 
   /* ── 한 회의 탐험: 체험물과 자물쇠를 마치면 불이 켜진다 ── */
@@ -93,7 +92,7 @@
     if (o.type === 'toy') return toy(place, book, id); if (o.type === 'story') return story(place, book, id); if (o.type === 'lock') return lock(place, book, id); if (o.type === 'note') return note(place, book, id);
     UI.store?.set('seen', id, 1); if (o.type === 'link') window.open(o.url, '_blank', 'noopener'); else viewer(book.title, o.src, o.type === 'video');
   };
-  const memoCard = (p, b) => { const box = el('div', 'sheet card'), close = modal(box); box.append(xbtn(close), el('div', '', `<p class="kicker">${esc(p.no)} · 선생님 메모</p><h2>${esc(b.title)}</h2><p>${esc(b.text)}</p>${b.from ? `<p class="fine">${esc(b.from)}</p>` : ''}<p class="fine">아직 자료가 들어 있지 않아요. data/world.js 에서 넣을 수 있어요.</p>`)); };
+  const memoCard = (p, b) => { const box = el('div', 'sheet card'), close = modal(box); box.append(xbtn(close), el('div', '', `<p class="kicker">${esc(p.no)} · 선생님 메모</p><h2>${esc(b.title)}</h2><p>${esc(b.text)}</p>${b.from ? `<p class="fine">${esc(b.from)}</p>` : ''}<p class="fine">아직 자료가 들어 있지 않아요. "${esc(p.dir)}" 폴더에 넣을 수 있어요.</p>`)); };
   const teacherMemo = b => document.body.classList.contains('teacher') && b.memo ? `<p class="memoline">구상 메모 · ${esc(b.memo)}</p>` : '';
 
   /* 이야기: 그림 한 장씩 */
@@ -137,12 +136,23 @@
   const copy = (src, w) => { const c = PX.cv(src.width, src.height); PX.ctx(c).drawImage(src, 0, 0); c.className = 'pix'; c.style.width = w + 'px'; return c; };
   UI.egg = (e, n, first) => { const box = el('div', 'sheet egg'), close = modal(box), all = EGGS.list.length; box.append(xbtn(close), copy(e.c, 96), el('div', '', `<p class="kicker">${first ? '비밀을 찾았어요!' : '숨은 비밀'} · ${n} / ${all}</p><h2>${esc(e.name)}</h2><p>${esc(e.text)}</p>${first && n === all ? '<p class="memoline">비밀을 모두 찾았어요! 하늘을 올려다보세요. 무지개가 떴어요.</p>' : ''}`)); };
 
-  /* ── 방 도감 ── */
+  /* ── 차시 폴더 ── 한 차시 = 폴더 하나. 폴더를 열면 그 차시 것만 보인다 ── */
+  const zoneCol = p => TILE.ZC[p.act].c, baseOf = p => W.acts.find(a => a.id === p.act)?.base || '';
+  const island = (c, p, lit, shut) => setTimeout(() => { if (!c.isConnected) return; const s = TILE.shot(p.id, lit, shut), w = 300, h = 236, o = PX.cv(w, h); PX.ctx(o).drawImage(s, (s.width - w) / 2, 84, w, h, 0, 0, w, h); o.className = 'pix'; c.replaceChildren(o); }, 30 + W.places.indexOf(p) * 45);
+  const KIND = { story: '이야기', lab: '실험', lock: '자물쇠', note: '수첩', guide: '선생님' };
   UI.atlas = ({ teacher, isOpen, here, eggs = {} }) => {
-    const box = el('div', 'sheet atlas'), close = modal(box, 'wide'), st = UI.progress(teacher); box.append(xbtn(close), el('header', '', `<p class="kicker">${esc(W.sub)}</p><h2>방 도감</h2><p class="fine">불을 밝히면 방의 색이 바뀌어요. 방을 누르면 그 집 앞으로 가요. <b>${st.lit} / ${st.places}</b></p>`)); const eg = el('div', 'eggs', `<span>숨은 비밀 <b>${Object.keys(eggs).length} / ${EGGS.list.length}</b></span>`); EGGS.list.forEach(e => { const b = el('button', eggs[e.id] ? 'got' : ''); b.append(copy(e.c, 32)); b.disabled = !eggs[e.id]; b.title = eggs[e.id] ? e.name : '아직 못 찾았어요'; b.onclick = () => UI.egg(e, Object.keys(eggs).length); eg.appendChild(b); }); box.appendChild(eg); const grid = el('div', 'rooms'); box.appendChild(grid);
-    for (const p of W.places) { const lit = UI.placeLit(p), open = isOpen(p), went = !!UI.store?.get('visited', p.id), card = el('article', 'rm' + (lit ? ' lit' : '') + (open ? '' : ' shut') + (here === p.id ? ' here' : '')), b = el('button', 'shot'); const r = ROOM.ids.includes(p.id);
-      card.innerHTML = r ? strip(ROOM.build(p.id, lit).pal) : strip(['#fbf8ee', '#a2ada3', '#8b978f', '#66736e', '#9fd4d6', '#c5a9d6']); const c = r ? ROOM.shot(p.id, lit, went || teacher ? 0 : .55) : TILE.shot(p.id, false, true); c.className = 'pix'; b.appendChild(c); b.disabled = !open; b.onclick = () => { close(); UI.on.travel?.(p.id); }; card.append(b, el('div', 'cap', `<b>${esc(p.name)}</b><small>${esc(p.no)}${teacher ? ' · ' + esc(p.date) : ''}</small><span class="num">${no2(p)}</span>`), el('p', 'fine', p.sealed ? '다음 탐험에서 열려요' : !open ? '아직 안개 속이에요' : lit ? '불 밝힘' : went ? esc(p.riddle) : '아직 가 보지 않았어요'));
-      if (teacher) { const l = el('div', 'mats'); l.append(el('small', '', esc(p.lesson))); p.books.forEach(k => { const e = el('button', 'mat s-' + k.state, `<i></i>${esc(k.title)}`); e.onclick = () => UI.book(p, k); l.appendChild(e); }); card.appendChild(l); } grid.appendChild(card); }
+    const box = el('div', 'sheet atlas'), close = modal(box, 'wide'), body = el('div'); box.append(xbtn(close), body); const go = p => { close(); UI.on.travel?.(p.id); };
+    /* 폴더 목록 */
+    const shelf = () => { const st = UI.progress(teacher), list = el('div', 'folders'); body.replaceChildren(el('header', '', `<p class="kicker">${esc(W.sub)}</p><h2>차시 폴더</h2><p class="fine">폴더 하나에 한 차시가 들어 있어요. 불 밝힌 차시 <b>${st.lit} / ${st.places}</b></p>`), list);
+      for (const p of W.places) { const lit = UI.placeLit(p), ok = isOpen(p), b = el('button', 'folder' + (lit ? ' lit' : '') + (here === p.id ? ' here' : '') + (ok ? '' : ' shut')), im = el('span', 'im'); b.style.setProperty('--zc', zoneCol(p)); b.append(el('span', 'tab', esc(p.tag)), im, el('span', 'cap', `<b>${esc(p.name)}</b><small>${esc(p.no)} · ${esc(baseOf(p))}</small>`)); if (lit) b.append(icon('star', 2)); b.disabled = !ok; b.onclick = () => { snd('open'); folder(p); }; list.append(b); island(im, p, lit, !ok); }
+      const eg = el('div', 'eggs', `<span>숨은 비밀 <b>${Object.keys(eggs).length} / ${EGGS.list.length}</b></span>`); EGGS.list.forEach(e => { const b = el('button', eggs[e.id] ? 'got' : ''); b.append(copy(e.c, 32)); b.disabled = !eggs[e.id]; b.title = eggs[e.id] ? e.name : '아직 못 찾았어요'; b.onclick = () => UI.egg(e, Object.keys(eggs).length); eg.appendChild(b); }); body.append(eg); box.closest('.modal').scrollTop = 0; };
+    /* 폴더 하나 */
+    const folder = p => { const lit = UI.placeLit(p), went = !!UI.store?.get('visited', p.id), all = W.places.filter(isOpen), i = all.indexOf(p), pg = el('div', 'inside'), im = el('div', 'im'), tx = el('div', 'tx'), nav = el('nav', 'foldnav'); pg.style.setProperty('--zc', zoneCol(p));
+      const back = el('button', 'btn sm', '← 폴더 목록'); back.onclick = shelf; nav.append(back); for (const q of all) { const t = el('button', q === p ? 'on' : '', esc(q.tag)); t.style.setProperty('--zc', zoneCol(q)); t.onclick = () => { snd('pop'); folder(q); }; nav.append(t); }
+      tx.innerHTML = `<p class="kicker">${esc(p.no)} · ${esc(p.date)}</p><h2>${esc(p.name)}</h2><p class="lesson">${esc(p.lesson)}</p><p class="math">${(p.math || []).map(m => `<span>${esc(m)}</span>`).join('')}</p><p class="riddle">${esc(p.riddle || '')}</p>`; const btn = el('button', 'btn main big', went ? '이 차시로 가기' : '이 차시 시작하기'); btn.onclick = () => go(p); tx.append(btn);
+      const ul = el('div', 'files'), sort = k => ({ story: 0, toy: 1, lock: 2, note: 3 }[k.open?.type] ?? 4); for (const k of p.books.filter(k => teacher || (k.state === 'ready' && !k.teacher)).sort((x, y) => sort(x) - sort(y))) { const toy = k.open?.type === 'toy', done = UI.bookDone(p, k), n = toy ? (UI.store?.get('toys', bid(p, k)) || []).filter(Boolean).length : 0, r = el('button', 'file' + (done ? ' done' : '') + (k.state === 'ready' ? '' : ' none'), `<span>${toy ? '체험' : KIND[k.kind] || '자료'}</span><b>${esc(k.title)}</b><small>${k.state !== 'ready' ? '자료 없음' : done ? '마침' : toy ? `미션 ${n}/3` : k.teacher ? '선생님만' : ''}</small>`); r.disabled = !(teacher || went); r.onclick = () => UI.book(p, k); ul.append(r); }
+      pg.append(el('span', 'tab', esc(p.tag)), im, tx, el('div', 'has', '<p class="kicker">이 폴더에 든 것</p>')); pg.lastChild.append(ul); if (!went && !teacher) pg.lastChild.append(el('p', 'fine', '섬에 가서 집 안으로 들어가면 하나씩 열려요.')); if (teacher) pg.lastChild.append(el('p', 'fine', '파일이 있는 곳 · ' + esc(p.dir))); body.replaceChildren(nav, pg); island(im, p, lit, false); box.closest('.modal').scrollTop = 0; };
+    shelf();
   };
 
   /* ── 탐험 기록 ── */
@@ -150,7 +160,7 @@
   UI.record = ({ me, look, teacher }) => {
     const box = el('div', 'sheet record'), close = modal(box, 'wide'), st = UI.progress(teacher), j = jobOf(look.job), S = window.SYNC; box.appendChild(xbtn(close)); const head = el('header', 'rec-head'); head.append(crit({ job: look.job }, 1, 0, 2), el('div', '', `<p class="kicker">탐험 기록</p><h2>${esc(me?.nick || j.name)}</h2><p class="fine">${esc([me?.team, j.name + ' · ' + j.role].filter(Boolean).join(' · '))}</p>`), el('div', 'sums', `<span><b>${st.lit}</b>불 밝힌 집</span><span><b>${st.toys}</b>마친 미션</span><span><b>${st.solved}</b>연 자물쇠</span><span><b>${st.wrote}</b>쓴 글</span>`));
     const sync = el('div', 'sync'), paintSync = () => { if (!S?.on) { sync.innerHTML = '<i class="dot"></i><span>이 기기에만 저장하고 있어요.</span>'; return; } const n = S.pending(), t = S.last ? new Date(S.last).toTimeString().slice(0, 5) : ''; sync.innerHTML = `<i class="dot ${S.fail ? 'bad' : n ? 'wait' : 'ok'}"></i><span>${S.fail ? '선생님 기록장에 보내지 못했어요. 인터넷을 확인해 주세요.' : n ? `선생님 기록장으로 보내는 중 · ${n}건` : t ? `선생님 기록장에 보냈어요 · ${t}` : '선생님 기록장과 이어져 있어요.'}</span><button class="btn sm">지금 보내기</button>`; $('button', sync).onclick = () => S.now(); }; paintSync(); if (S) S.onchange = () => sync.isConnected && paintSync();
-    const list = el('div', 'reclist'); for (const x of st.per) { const r = el('article', 'rec' + (x.lit ? ' lit' : x.visited ? '' : ' shut')); r.innerHTML = `<div class="top"><span class="num">${no2(x.p)}</span><b>${esc(x.p.name)}</b><span class="chips"><em class="${x.toys === 3 ? 'done' : ''}">미션 ${x.toys}/3</em><em class="${x.solved ? 'done' : ''}">자물쇠</em><em class="${x.notes ? 'done' : ''}">수첩</em></span></div>${x.visited ? `<textarea rows="2" maxlength="600" placeholder="소감 — 알게 된 것, 궁금해진 것">${esc(x.memo)}</textarea>` : ''}`; const ta = $('textarea', r); if (ta) ta.oninput = () => UI.store?.set('memo', x.p.id, ta.value); list.appendChild(r); } list.onkeydown = e => { if (e.key !== 'Escape') e.stopPropagation(); }; box.append(head, sync, list);
+    const list = el('div', 'reclist'); for (const x of st.per) { const r = el('article', 'rec' + (x.lit ? ' lit' : x.visited ? '' : ' shut')); r.innerHTML = `<div class="top"><span class="no">${esc(x.p.tag)}</span><b>${esc(x.p.name)}</b><span class="chips"><em class="${x.toys === 3 ? 'done' : ''}">미션 ${x.toys}/3</em><em class="${x.solved ? 'done' : ''}">자물쇠</em><em class="${x.notes ? 'done' : ''}">수첩</em></span></div>${x.visited ? `<textarea rows="2" maxlength="600" placeholder="소감 — 알게 된 것, 궁금해진 것">${esc(x.memo)}</textarea>` : ''}`; const ta = $('textarea', r); if (ta) ta.oninput = () => UI.store?.set('memo', x.p.id, ta.value); r.style.setProperty('--zc', zoneCol(x.p)); list.appendChild(r); } list.onkeydown = e => { if (e.key !== 'Escape') e.stopPropagation(); }; box.append(head, sync, list);
   };
 
   /* ── 설정 ── */
@@ -160,7 +170,7 @@
   };
 
   /* ── 단추와 터치 ── */
-  for (const [id, k, name, ev] of [['btnMap', 'book', '도감', 'atlas'], ['btnRec', 'pen', '기록', 'record'], ['btnSnd', 'note', '소리', 'sound'], ['btnSet', 'gear', '설정', 'settingsOpen']]) { const b = $('#' + id); b.append(icon(k, 2), el('span', '', name)); b.setAttribute('aria-label', name); b.addEventListener('click', e => { e.currentTarget.blur(); UI.on[ev]?.(); }); }
+  for (const [id, k, name, ev] of [['btnMap', 'book', '차시', 'atlas'], ['btnRec', 'pen', '기록', 'record'], ['btnSnd', 'note', '소리', 'sound'], ['btnSet', 'gear', '설정', 'settingsOpen']]) { const b = $('#' + id); b.append(icon(k, 2), el('span', '', name)); b.setAttribute('aria-label', name); b.addEventListener('click', e => { e.currentTarget.blur(); UI.on[ev]?.(); }); }
   UI.soundIcon = on => $('#btnSnd canvas').replaceWith(icon(on ? 'note' : 'mute', 2));
   const pad = $('#pad'), knob = $('#pad i'); let pid = null, cx = 0, cy = 0;
   const move = e => { const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy), m = 38, k = d > m ? m / d : 1; knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; UI.stick.x = d < 8 ? 0 : dx * k / m; UI.stick.y = d < 8 ? 0 : dy * k / m; };

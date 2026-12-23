@@ -70,6 +70,6 @@
   /* 낱장 그림: 원점(CX, CY)을 함께 기억한다 */
   function sheet(w, h, CX, CY, draw, line) { let c = cv(w, h); draw(pencil(ctx(c), CX, CY)); let ax = CX, ay = CY; if (line) { c = PX.outline(c, line === true ? .3 : line, INK); ax++; ay++; } return { c, ax, ay }; }
 
-  const FOL = { olive: ['#d3c878', '#a7a04f', '#7d8043', '#565f3a'], green: ['#b7c37a', '#86a05a', '#5f7d4c', '#3f5a42'], mint: ['#c5ece4', '#8cc3a9', '#5f9c88', '#3f7268'], autumn: ['#f0c27a', '#dd8d4c', '#b9603c', '#8a4434'] };
+  const FOL = { olive: ['#d3c878', '#a7a04f', '#7d8043', '#565f3a'], green: ['#b7c37a', '#86a05a', '#5f7d4c', '#3f5a42'], mint: ['#c5ece4', '#8cc3a9', '#5f9c88', '#3f7268'], autumn: ['#f0c27a', '#dd8d4c', '#b9603c', '#8a4434'], pink: ['#ffeef0', '#f8c3cd', '#e898ab', '#bb6a84'], snow: ['#ffffff', '#eaf2f3', '#9fb9ae', '#4f7468'], ash: ['#a99a8f', '#7a6d70', '#574f5a', '#3d3844'], teal: ['#d2f0e6', '#8fd0c4', '#4f9f9b', '#33706f'] };
   window.ISO = { pencil, sheet, dk, lt, hash, noise, mix, rgb, INK, CREAM, FOL };
 })();
