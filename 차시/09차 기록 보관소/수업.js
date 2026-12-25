@@ -6,14 +6,39 @@ WORLD.add("09차 기록 보관소", {
  "name": "기록 보관소",
  "lesson": "자료 분석과 근거 세우기",
  "math": [
-  "앞에서 배운 수학 다시 쓰기"
+  "평균과 중앙값",
+  "알맞은 그래프",
+  "우연인지 섞어 보기"
  ],
  "riddle": "모은 자료로 \"운이 아니다\"를 증명한다.",
+ "ask": "우리 자료로 말할 수 있는 것 하나와 말할 수 없는 것 하나를 적어 봅시다.",
  "keeper": {
   "name": "기록관",
   "line": "\"그런 것 같다\"는 기록이 아니야. 몇 번 가운데 몇 번이었는지 가져와."
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "자료 분석과 근거 세우기",
+   "text": "22~24차시 발표자료 16장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "자료 분석 실험실",
+   "text": "평균과 중앙값, 그래프 고르기, 까닭일까, 카드 섞기, 결론 고르기.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",

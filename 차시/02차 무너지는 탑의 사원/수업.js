@@ -11,11 +11,34 @@ WORLD.add("02차 무너지는 탑의 사원", {
   "2ⁿ − 1"
  ],
  "riddle": "원판 64장을 다 옮기면 세상이 끝난다는 전설. 정말 언제 끝날까?",
+ "ask": "원판이 한 장 늘면 횟수는 어떻게 달라지나요? 까닭까지 한 문장으로 적어 봅시다.",
  "keeper": {
   "name": "사원지기",
   "line": "원판은 한 번에 한 장, 작은 것 위에 큰 것은 못 올린다. 다 옮기면 세상이 끝난다더군. 그게 언제냐고?"
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "하노이탑과 폭발적 증가",
+   "text": "1~3차시 발표자료 17장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "하노이탑 실험실",
+   "text": "원판을 옮기고, 규칙의 까닭을 보고, 64장의 시간을 구합니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",

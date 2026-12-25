@@ -6,14 +6,72 @@ WORLD.add("08차 탐험대 본부", {
  "name": "탐험대 본부",
  "lesson": "통계 탐구 설계하기",
  "math": [
-  "앞에서 배운 수학 다시 쓰기"
+  "탐구 질문",
+  "설문 설계",
+  "표본 정하기"
  ],
  "riddle": "우리 모둠이 밝힐 수수께끼를 스스로 정한다.",
+ "ask": "우리 모둠의 탐구 질문을 한 문장으로 적고, 다른 모둠 질문에는 고칠 점을 답해 봅시다.",
  "keeper": {
   "name": "탐험대장",
   "line": "이제 수수께끼를 받는 게 아니라 정할 차례다. 무엇이 '운'인지 '규칙'인지, 어떻게 가려낼 텐가?"
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "통계 탐구 설계하기",
+   "text": "19~21차시 발표자료 17장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "탐구 설계 실험실",
+   "text": "심사위원 되어 보기, 질문 만들기, 설문 클리닉, 몇 명에게 물을까.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "통계포스터 대회 안내",
+   "text": "2026년 제28회 요강으로 만들었습니다. 2027년 요강이 나오면 날짜와 규격을 다시 확인합니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/contest.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "대회 도우미",
+   "text": "제출 점검표, 포스터 점검기, 글자 크기, 발표 타이머, AI 사용 기록.",
+   "open": {
+    "type": "page",
+    "src": "자료/contest-tool.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "KOSIS 국가통계포털",
+   "text": "나라에서 조사한 통계를 찾는 곳. 새 창으로 열립니다.",
+   "open": {
+    "type": "link",
+    "url": "https://kosis.kr/"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",

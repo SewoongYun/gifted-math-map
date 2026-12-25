@@ -11,11 +11,34 @@ WORLD.add("05차 콩밭과 둥근 연못", {
   "많이 되풀이하면 보인다"
  ],
  "riddle": "콩을 뿌려서 연못의 넓이를 잴 수 있을까? 축제에 온 23명 가운데 생일이 같은 사람이 있을까?",
+ "ask": "콩 뿌리기로 또 무엇을 어림할 수 있을까요?",
  "keeper": {
   "name": "콩밭 주인",
   "line": "연못 넓이? 자로는 못 재지. 콩을 한 줌 뿌려 봐. 연못에 빠진 콩을 세면 돼."
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "몬테카를로 방법",
+   "text": "10~12차시 발표자료 15장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "몬테카를로 실험실",
+   "text": "콩 뿌리기, 여러 번 되풀이, 생일 문제, 호수의 넓이.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",
@@ -29,12 +52,6 @@ WORLD.add("05차 콩밭과 둥근 연못", {
      "연못에 빠진 콩은 몇 알이나 될까? 그 비율이 넓이를 알려 줄 거야."
     ]
    }
-  },
-  {
-   "kind": "lab",
-   "state": "planned",
-   "title": "콩으로 원주율",
-   "text": "네모 안에 콩을 뿌려 원 안에 든 비율로 넓이와 원주율을 어림한다."
   },
   {
    "kind": "lock",

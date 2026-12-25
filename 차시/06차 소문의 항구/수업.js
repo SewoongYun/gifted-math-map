@@ -7,15 +7,38 @@ WORLD.add("06차 소문의 항구", {
  "lesson": "표본의 힘과 함정",
  "math": [
   "상대도수",
-  "큰 수의 법칙",
-  "같은 가능성이라는 전제"
+  "표본 크기와 퍼짐",
+  "치우친 표본"
  ],
  "riddle": "\"항구 사람 모두가 그렇대.\" 그건 몇 명에게 물어본 말일까?",
+ "ask": "많이 물었는데도 틀린 조사가 있을까요? 무엇이 문제일까요?",
  "keeper": {
   "name": "항구 관리인",
   "line": "소문은 세 사람만 말해도 '모두'가 되지. 몇 명한테 물어봐야 믿을 만할까?"
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "표본의 힘과 함정",
+   "text": "13~15차시 발표자료 14장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "표본 실험실",
+   "text": "주머니에서 뽑기, 퍼짐 비교, 치우친 조사, 작은 차이.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",

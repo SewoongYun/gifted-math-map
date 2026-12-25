@@ -6,14 +6,38 @@ WORLD.add("10차 등대 광장", {
  "name": "등대 광장",
  "lesson": "통계 포스터 만들기 및 발표회",
  "math": [
-  "앞에서 배운 수학 다시 쓰기"
+  "그래프로 말하기",
+  "근거와 한계"
  ],
  "riddle": "모든 건물의 불이 켜지고, 발표회가 열린다.",
+ "ask": "다른 모둠 포스터에서 좋았던 점 하나와 궁금한 점 하나를 적어 봅시다.",
  "keeper": {
   "name": "등대지기",
   "line": "섬의 불이 다 켜지면 등대도 켠다. 그날 광장에서 너희 이야기를 들려줘."
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "통계 포스터 만들기 및 발표회",
+   "text": "25~27차시 발표자료 12장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "포스터 발표 도우미",
+   "text": "포스터 점검기, 글자 크기, 발표 타이머, 발표 순서와 질문.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",

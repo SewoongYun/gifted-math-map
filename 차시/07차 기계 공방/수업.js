@@ -6,14 +6,39 @@ WORLD.add("07차 기계 공방", {
  "name": "기계 공방",
  "lesson": "확률로 보는 인공지능",
  "math": [
-  "상대도수"
+  "상대도수",
+  "확률로 고르기",
+  "학습 자료의 치우침"
  ],
  "riddle": "로봇은 고양이를 어떻게 알아볼까?",
+ "ask": "AI가 그럴듯하지만 틀린 답을 할 때, 어떻게 알아챌 수 있을까요?",
  "keeper": {
   "name": "공방 기술자",
   "line": "이 녀석은 고양이를 본 적이 없어. 사진을 천 장쯤 보여 주면 달라질까?"
  },
  "books": [
+  {
+   "kind": "story",
+   "state": "ready",
+   "teacher": true,
+   "title": "확률로 보는 인공지능",
+   "text": "16~18차시 발표자료 15장입니다. ← → 로 넘깁니다.",
+   "open": {
+    "type": "page",
+    "src": "자료/slides.html"
+   }
+  },
+  {
+   "kind": "lab",
+   "state": "ready",
+   "extra": true,
+   "title": "인공지능 실험실",
+   "text": "다음 단어 게임, 학습 자료 늘리기, 틀린 통계 찾기, AI 사용 기록.",
+   "open": {
+    "type": "page",
+    "src": "자료/lab.html"
+   }
+  },
   {
    "kind": "story",
    "state": "ready",
