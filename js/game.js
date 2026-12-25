@@ -19,7 +19,7 @@ function track(g, id, v, old) {
   else if (g === 'notes') (v || []).forEach((t, i) => { if (t !== (old || [])[i]) SYNC.text('수첩', { ...o, field: b.open?.fields?.[i] || String(i + 1), text: t }); });
 }
 UI.store = { get: (g, id) => save[g]?.[id], set(g, id, v) { const old = save[g]?.[id]; (save[g] ||= {})[id] = v; persist(); track(g, id, v, old); } };
-if (SYNC) { SYNC.who = save.me ? { ...save.me, job: W.jobs.find(j => j.id === save.look?.job)?.name || '' } : null; SYNC.stats = () => { const s = UI.progress(false); return { visited: s.visited, seen: s.seen, solved: s.solved, wrote: s.wrote }; }; }
+if (SYNC) { SYNC.who = save.me ? { id: SYNC.dev, ...save.me, job: W.jobs.find(j => j.id === save.look?.job)?.name || '' } : null; SYNC.stats = () => { const s = UI.progress(false); return { visited: s.visited, seen: s.seen, solved: s.solved, wrote: s.wrote }; }; }
 const openQ = new URLSearchParams(location.search).get('open'), openList = openQ ? openQ.split(',') : W.open, isOpen = p => !p.sealed && (openList === 'all' || openList.includes(p.id));
 
 /* ── 화면 ── */
@@ -300,13 +300,15 @@ function tick(t) {
 }
 
 /* ── 화면 쪽에서 부르는 것 ── */
+UI.isOpen = isOpen;
 Object.assign(UI.on, {
+  board: () => { if (!playing || UI.busy) return; const p = placeOf(cur); UI.board(p && isOpen(p) ? p : UI.plaza); },
   act, atlas: () => { if (!playing || UI.busy) return; UI.atlas({ teacher: !!save.teacher, isOpen, here: cur, eggs: save.eggs || {} }); }, record: () => { if (!playing || UI.busy) return; UI.record({ me: save.me, look: save.look, teacher: !!save.teacher }); },
   goal: () => { if (UI.busy || lock || !playing) return; if (mode === 'room') { const n = nextItem(); if (n) tapThing(n); } else { const p = nextPlace(); if (!p) return; if (p.id !== cur) return goGate(toward(p.id)); const o = map.doors.find(d => d.id === p.id); if (o) goTo(o.x, o.y); } },
   sound: () => { SND.start(); save.sound = save.sound === false; persist(); SND.set(save.sound); UI.soundIcon(save.sound); UI.toast(save.sound ? '소리를 켰어요' : '소리를 껐어요'); }, settingsOpen: () => { if (!playing || UI.busy) return; UI.settings({ teacher: !!save.teacher, lite: !!save.lite, sound: save.sound !== false, sky: save.sky }); }, travel,
   closed: () => { if (mode !== 'room' || !room || UI.busy) return; const was = room.lit; if (!was && UI.placeLit(room.p)) lightUp(); else { const f = room.flash; buildRoom(room.p); room.flash = f; } },
   setting: (k, v) => { if (k === 'teacher' || k === 'lite') { save[k] = v; persist(); body.classList.toggle(k, v); if (k === 'teacher' && mode === 'room') buildRoom(room.p); } else if (k === 'sound') { save.sound = v; persist(); SND.start(); SND.set(v); UI.soundIcon(v); } else if (k === 'sky') { save.sky = v; persist(); song(); } else if (k === 'home') travel('home'); else if (k === 'job') UI.pickJob({ look: save.look, me: save.me }); else if (k === 'reset') { UI.boardReset?.(); for (const n of ['seen', 'solved', 'notes', 'visited', 'memo', 'toys', 'quest', 'eggs']) delete save[n]; persist(); buildMap(); travel('home'); UI.toast('기록을 지웠어요'); } },
-  start: (look, me) => { const fresh = !save.look; save.look = { job: look.job }; save.me = me; persist(); if (SYNC) SYNC.who = { ...me, job: W.jobs.find(j => j.id === look.job)?.name || '' }; const first = !playing, at = map.doors[0]; if (first || !player) { player = person({ job: look.job }, at.x + 4, at.y + 10, 30); player.dir = 1; } else player.spec = { job: look.job }; playing = true; UI.hud(look, me); SND.start(); SND.set(save.sound !== false); UI.soundIcon(save.sound !== false); size(); if (mode === 'map') { song(); camSnap(); }
+  start: (look, me) => { const fresh = !save.look; save.look = { job: look.job }; save.me = me; persist(); if (SYNC) SYNC.who = { id: SYNC.dev, ...me, job: W.jobs.find(j => j.id === look.job)?.name || '' }; const first = !playing, at = map.doors[0]; if (first || !player) { player = person({ job: look.job }, at.x + 4, at.y + 10, 30); player.dir = 1; } else player.spec = { job: look.job }; playing = true; UI.hud(look, me); SND.start(); SND.set(save.sound !== false); UI.soundIcon(save.sound !== false); size(); if (mode === 'map') { song(); camSnap(); }
     if (first) setTimeout(() => UI.on.atlas(), 350); }
 });
 

@@ -1,11 +1,14 @@
 /* 구글 시트로 기록 보내기
    data/world.js 의 sheet.url 이 비어 있으면 아무것도 보내지 않는다(이 기기에만 저장).
-   주소가 있으면: 방문·펼친 책·푼 자물쇠·수첩·소감을 차례로 쌓아 두었다가 보낸다. 못 보낸 것은 남겨 두고 다시 보낸다. */
+   주소가 있고 sheet.log 가 true 면: 방문·펼친 책·푼 자물쇠·수첩·소감을 차례로 쌓아 두었다가 보낸다. 못 보낸 것은 남겨 두고 다시 보낸다. */
 (() => {
   const cfg = (window.WORLD && window.WORLD.sheet) || {}, QK = 'gifted-map:queue';
   let q = []; try { q = JSON.parse(localStorage.getItem(QK)) || []; } catch { q = []; }
   const keep = () => { try { localStorage.setItem(QK, JSON.stringify(q.slice(-400))); } catch { /* 저장 못 해도 계속 */ } };
-  const S = window.SYNC = { on: /^https:\/\/script\.google\.com\//.test(cfg.url || ''), last: 0, fail: false, who: null, stats: null, onchange: null };
+  /* 기기 번호: 뜻 없는 글자. 같은 기기의 글을 알아보고, 자기가 쓴 글만 지울 수 있게 하는 데만 쓴다 */
+  const DK = 'gifted-map:dev', rnd = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => (b % 36).toString(36)).join(''); let dev = ''; try { dev = localStorage.getItem(DK) || ''; if (!dev) localStorage.setItem(DK, dev = rnd()); } catch { dev ||= rnd(); }
+  const linked = /^https:\/\/script\.google\.com\//.test(cfg.url || '');
+  const S = window.SYNC = { dev, linked, on: linked && cfg.log === true, last: 0, fail: false, who: null, stats: null, onchange: null };
   const ready = () => S.on && S.who && S.who.nick;
   let timer = 0, busy = false; const waiting = new Map();
   const later = ms => { clearTimeout(timer); timer = setTimeout(S.flush, ms); };

@@ -33,12 +33,13 @@ window.WORLD = {
   teams: ["1모둠", "2모둠", "3모둠", "4모둠", "5모둠", "6모둠"],
 
   /* 구글 시트 연동: url 이 비어 있으면 기록은 각자 기기에만 남는다.
-     "구글 시트 연동하기.md" 대로 만든 웹 앱 주소(https://script.google.com/macros/s/…/exec)를 url 에, 정한 암호를 key 에 적는다 */
-  sheet: { url: "", key: "" },
+     "나눔판 켜기.md" 대로 만든 웹 앱 주소(https://script.google.com/macros/s/…/exec)를 url 에 적으면 나눔판이 열린다.
+     log 를 true 로 바꾸면 학생의 탐험 기록(방문·펼친 책·수첩)도 시트로 모은다("구글 시트 연동하기.md"). 나눔판만 쓸 때는 false 로 둔다 */
+  sheet: { url: "", key: "", log: false },
 
-  /* 나눔판(의견 게시판): on 을 true 로 바꾸면 학생에게 보인다. 함께 보려면 위의 sheet 도 이어야 한다("나눔판 켜기.md").
-     files 에 패들렛 주소를 적으면 "사진과 파일은 패들렛에" 단추가 생긴다. 비우면 없다 */
-  board: { on: false, cats: ["궁금해요", "알아냈어요", "내 풀이", "제안해요"], max: 200, files: "" },
+  /* 나눔판(함께 쓰는 게시판): "auto" 면 위의 sheet.url 이 적혀 있을 때 학생에게 보인다. false 면 숨긴다.
+     files 에 패들렛 주소를 적으면 "패들렛 열기" 단추가 생긴다. 비우면 없다 */
+  board: { on: "auto", cats: ["궁금해요", "알아냈어요", "내 풀이", "제안해요"], max: 500, files: "" },
 
   /* 열어 둘 건물. "all" 이면 모두 열림. 주마다 하나씩 열려면 ["truss", "temple"] 처럼 적거나 주소 끝에 ?open=truss,temple */
   open: "all",
