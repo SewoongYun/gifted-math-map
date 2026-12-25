@@ -29,7 +29,7 @@ let mode = 'map', room = null, playing = false, lock = false, now = 0, target = 
 const cam = { x: 0, y: 0 };
 function size() {
   dpr = Math.min(3, devicePixelRatio || 1); const w = innerWidth, h = innerHeight; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px';
-  const want = mode === 'room' ? Math.min(w / 306, (h - (body.classList.contains('touch') ? 230 : 110)) / 300) : playing ? clamp(Math.min(w / 400, h / 330), 1.1, 3) * 1.12 ** wheel : clamp(w / 1150, .6, 1.5);
+  const want = mode === 'room' ? Math.max(Math.min(w / (ROOM.S * 2 + 22), (h - (body.classList.contains('touch') ? 230 : 110)) / (ROOM.S + 158)), w < 640 ? 1.2 : 1.9) : playing ? clamp(Math.min(w / 400, h / 330), 1.1, 3) * 1.12 ** wheel : clamp(w / 1150, .6, 1.5);
   Z = Math.max(1, Math.round(want * dpr * 2) / 2); LW = Math.ceil(cv.width / Z) + 3; LH = Math.ceil(cv.height / Z) + 3; low.width = LW; low.height = LH;
 }
 addEventListener('resize', size);
@@ -86,7 +86,7 @@ let byTile = {};
 /* ── 길 찾기: 눌러서 걷기 ── */
 const nav = { map: null, room: null };
 function grid() {
-  if (mode === 'room') { if (!nav.room) { const n = 36, a = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a[j * n + i] = inRoom(i * 4 + 2, j * 4 + 2) ? 1 : 0; nav.room = { a, w: n, h: n, x0: 0, y0: 0, s: 4 }; } return nav.room; }
+  if (mode === 'room') { if (!nav.room) { const n = Math.ceil(ROOM.S / 4) + 1, a = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a[j * n + i] = inRoom(i * 4 + 2, j * 4 + 2) ? 1 : 0; nav.room = { a, w: n, h: n, x0: 0, y0: 0, s: 4 }; } return nav.room; }
   if (!nav.map) { const s = 6, x0 = GRID[cur][0] - 168, y0 = GRID[cur][1] - 168, w = Math.ceil((TS + 336) / s), h = w, a = new Uint8Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = onMap(x0 + i * s + 3, y0 + j * s + 3) ? 1 : 0; nav.map = { a, w, h, x0, y0, s }; } return nav.map;
 }
 function route(tx, ty) {
@@ -106,16 +106,16 @@ const toward = id => { const i = order(cur), j = order(id); return TILE.ROUTE[i 
 /* ══ 안 ══ */
 function buildRoom(p, x, y) {
   const lit = UI.placeLit(p), R = ROOM.build(p.id, lit), teacher = !!save.teacher; const items = []; nav.room = null;
-  const solids = [[36, 38, 86, 84], ...(ROOM.SOLID[p.id] || []), [124, 2, 140, 16], [2, 120, 18, 136]]; if (p.id === 'temple') solids[0] = [36, 36, 84, 84];
+  const solids = [(p.id === 'temple' ? [36, 36, 84, 84] : [36, 38, 86, 84]).map(v => v + ROOM.MID), ...(ROOM.SOLID[p.id] || []), [ROOM.S - 18, 2, ROOM.S - 2, 16], [2, ROOM.S - 22, 18, ROOM.S - 6]];
   const list = R.things.map(t => ({ c: t.c, ax: t.ax, ay: t.ay, d: t.depth, box: t.box }));
   for (const s of ROOM.slots(p, teacher)) { const done = UI.bookDone(p, s.book), t = ROOM.thing(s.shape === 'lock' ? 'lock' : s.shape, s.x, s.y, done), box = [s.x, s.y, s.x + 15, s.y + 14]; list.push({ c: t.c, ax: t.ax, ay: t.ay, d: (box[0] + box[1] + box[2] + box[3]) / 2, box }); solids.push(box); items.push({ kind: 'book', book: s.book, x: s.x + 7, y: s.y + 7, z: 20, r: 21, shape: s.shape }); }
-  const tb = UI.toyOf(p); if (tb) items.unshift({ kind: 'toy', book: tb, x: 61, y: 61, z: 46, r: 40, rect: 26 });
-  const k = person({ name: p.keeper.name }, 104, 62, 36); k.home = 0; k.dir = 0; items.push({ kind: 'keeper', x: 104, y: 62, z: 38, r: 19, who: k });
-  items.push({ kind: 'exit', x: 96, y: ROOM.S - 2, z: 6, r: 12 }); for (const o of list) o.d ??= 0;
+  const tb = UI.toyOf(p); if (tb) items.unshift({ kind: 'toy', book: tb, x: ROOM.HUB, y: ROOM.HUB, z: 46, r: 40, rect: 26 });
+  const k = person({ name: p.keeper.name }, ROOM.HUB + 47, ROOM.HUB + 1, 36); k.home = 0; k.dir = 0; items.push({ kind: 'keeper', x: ROOM.HUB + 47, y: ROOM.HUB + 1, z: 38, r: 19, who: k });
+  items.push({ kind: 'exit', x: ROOM.STEP + 12, y: ROOM.S - 2, z: 6, r: 12 }); for (const o of list) o.d ??= 0;
   room = { p, R, lit, list: list.sort((a, b) => a.d - b.d), items, solids, keeper: k, flash: 0 }; roomTags();
   if (x != null) { player = Object.assign(person({ job: save.look.job }, x, y, 36), { dir: 5 }); }
 }
-const inRoom = (x, y) => { if (x < 4 || y < 4 || x > ROOM.S - 4) return false; if (y > ROOM.S - 5) return x > 88 && x < 104 && y < ROOM.S + 5; for (const b of room.solids) if (x > b[0] - 2.5 && x < b[2] + 2.5 && y > b[1] - 2.5 && y < b[3] + 2.5) return false; return Math.hypot(x - room.keeper.x, y - room.keeper.y) > 7; };
+const inRoom = (x, y) => { if (x < 4 || y < 4 || x > ROOM.S - 4) return false; if (y > ROOM.S - 5) return x > ROOM.STEP + 4 && x < ROOM.STEP + 20 && y < ROOM.S + 5; for (const b of room.solids) if (x > b[0] - 2.5 && x < b[2] + 2.5 && y > b[1] - 2.5 && y < b[3] + 2.5) return false; return Math.hypot(x - room.keeper.x, y - room.keeper.y) > 7; };
 
 /* ── 이름표 ── */
 const labels = $('#labels'); let T = [], RT = [], GT = [];
@@ -141,7 +141,7 @@ function goal() {
 const doorItem = o => ({ kind: 'door', o, x: o.x, y: o.y, r: 15 }), eggItem = m => ({ kind: 'egg', m, x: m.x, y: m.y, r: 13 }), folkItem = f => ({ kind: 'folk', f, x: f.x, y: f.y, r: 19 });
 function near() {
   const D = i => Math.hypot(i.x - player.x, i.y - player.y); let best = null, bd = 1e9; const c = mode === 'room' ? room.items : [...map.doors.map(doorItem), ...map.folk.map(folkItem), ...map.eggs.map(eggItem)];
-  for (const i of c) { let d = D(i); if (i.kind === 'toy') d = Math.max(0, Math.hypot(Math.max(0, Math.abs(player.x - 61) - 25), Math.max(0, Math.abs(player.y - 61) - 23)) - 0) + 6 + (d > 0 ? 0 : 0); const r = i.kind === 'toy' ? 20 : i.r; if (d < r && d < bd) { bd = d; best = i; } } return best;
+  for (const i of c) { let d = D(i); if (i.kind === 'toy') d = Math.max(0, Math.hypot(Math.max(0, Math.abs(player.x - ROOM.HUB) - 25), Math.max(0, Math.abs(player.y - ROOM.HUB) - 23)) - 0) + 6 + (d > 0 ? 0 : 0); const r = i.kind === 'toy' ? 20 : i.r; if (d < r && d < bd) { bd = d; best = i; } } return best;
 }
 const info = i => i.kind === 'toy' ? { key: 'toy', kicker: room.p.keeper.name + '의 체험물', title: TOYS[room.p.id].name, btn: '만져 보기' } : i.kind === 'keeper' ? { key: 'k', kicker: '집을 지키는', title: room.p.keeper.name, btn: '말 걸기' } : i.kind === 'exit' ? { key: 'x', kicker: '계단', title: '밖으로 나가기', btn: '나가기' }
   : i.kind === 'book' ? { key: i.book.title, kicker: UI.bookDone(room.p, i.book) ? '마쳤어요' : { lock: '답이 열쇠', story: '그림 이야기', note: '적어 두기' }[i.shape] || '자료', title: i.book.title, btn: VERB[i.shape] || '열어 보기' }
@@ -164,7 +164,7 @@ const keys = new Set(), MOVE = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0,
 addEventListener('keydown', e => {
   if (e.code === 'Escape') { if (!UI.closeTop()) UI.sayClose(); return; } if (UI.saying && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) UI.sayClose(); return; }
   if (/^(Digit|Numpad)\d$/.test(e.code) && playing && !UI.busy) { code = (code + e.code.slice(-1)).slice(-3); if (code === '314') pies(); } idle = 0;
-  if (UI.busy || !playing) return; if (MOVE[e.code]) { keys.add(e.code); auto = null; e.preventDefault(); } else if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) act(); } else if (e.code === 'KeyM') UI.on.atlas(); else if (e.code === 'KeyZ') { player.pose = player.pose === 'sit' ? 0 : 'sit'; player.poseT = 1e9; } else if (e.code === 'KeyX') wave();
+  if (UI.busy || !playing) return; if (MOVE[e.code]) { keys.add(e.code); auto = null; e.preventDefault(); } else if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) act(); } else if (e.code === 'KeyM') UI.on.atlas(); else if (e.code === 'KeyC') UI.on.atlas(true); else if (e.code === 'KeyZ') { player.pose = player.pose === 'sit' ? 0 : 'sit'; player.poseT = 1e9; } else if (e.code === 'KeyX') wave();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const wave = () => { player.pose = 'wave'; player.poseT = 1.6; for (const a of mode === 'room' ? [room.keeper] : map.folk) if (Math.hypot(a.x - player.x, a.y - player.y) < 70) { a.dir = DIR(player.x - a.x, player.y - a.y); a.pose = 'wave'; a.poseT = 1.9; } };
@@ -189,11 +189,11 @@ function move(P, dt) {
 }
 
 /* ── 드나들기 ── */
-async function enter(p) { if (lock) return; lock = true; SND.fx('door'); await UI.fade(true); const back = map.doors.find(o => o.id === p.id); room = null; mode = 'room'; bits = []; buildRoom(p, 96, ROOM.S - 24); room.back = back; size(); camSnap(); body.classList.add('inroom'); labels.className = 'in'; T.forEach(t => t.d.classList.add('off')); GT.forEach(t => t.d.classList.add('off')); const first = !UI.store.get('visited', p.id); UI.store.set('visited', p.id, 1); SND.play('room'); await UI.fade(false); lock = false; const s = p.books.find(b => b.open?.type === 'story'); if (first && s) setTimeout(() => { if (mode === 'room' && room?.p === p && !UI.busy) UI.book(p, s); }, 350); }
+async function enter(p) { if (lock) return; lock = true; SND.fx('door'); await UI.fade(true); const back = map.doors.find(o => o.id === p.id); room = null; mode = 'room'; bits = []; buildRoom(p, ROOM.STEP + 12, ROOM.S - 24); room.back = back; size(); camSnap(); body.classList.add('inroom'); labels.className = 'in'; T.forEach(t => t.d.classList.add('off')); GT.forEach(t => t.d.classList.add('off')); const first = !UI.store.get('visited', p.id); UI.store.set('visited', p.id, 1); SND.play('room'); await UI.fade(false); lock = false; const s = p.books.find(b => b.open?.type === 'story'); if (first && s) setTimeout(() => { if (mode === 'room' && room?.p === p && !UI.busy) UI.book(p, s); }, 350); }
 async function leave() { if (lock) return; lock = true; UI.sayClose(); UI.sayClose(); SND.fx('door'); await UI.fade(true); const b = map.doors.find(o => o.id === room.p.id); mode = 'map'; room = null; bits = []; RT.forEach(t => t.d.remove()); RT = []; player = Object.assign(person({ job: save.look.job }, b.x, b.y + 3, 30), { dir: 0 }); body.classList.remove('inroom'); size(); camSnap(); song(); await UI.fade(false); lock = false; }
 async function travel(id) { if (GRID[id]) await hop(id); }
 /* 불이 켜지는 순간 */
-function lightUp() { const p = room.p; buildRoom(p); room.flash = 1; SND.fx('light'); for (let i = 0; i < 46; i++) spark(61 + (Math.random() - .5) * 90, 61 + (Math.random() - .5) * 90, 10 + Math.random() * 60, ['#ffe39a', '#8cc3a9', '#fbf3df', '#e98a78'][i % 4]); UI.banner('불이 켜졌어요!', p.name, true); buildMap(); body.classList.add('lit'); room.keeper.pose = 'wave'; room.keeper.poseT = 3; const n = nextPlace(); setTimeout(() => { if (mode !== 'room' || room?.p !== p || UI.busy || lock) return; UI.say(p.keeper.name, n ? `고마워! 이 차시는 여기까지야. 다음은 ${n.tag}, ${n.name}. 밖으로 나가면 화살표가 관문을 알려 줄 거야.` : '섬의 모든 불이 켜졌어! 운처럼 보이던 일에도 규칙이 있다는 걸, 네가 밝혀낸 거야.', { name: p.keeper.name }); if (!n) UI.after = finale; }, 2600); }
+function lightUp() { const p = room.p; buildRoom(p); room.flash = 1; SND.fx('light'); for (let i = 0; i < 46; i++) spark(ROOM.HUB + (Math.random() - .5) * 120, ROOM.HUB + (Math.random() - .5) * 120, 10 + Math.random() * 60, ['#ffe39a', '#8cc3a9', '#fbf3df', '#e98a78'][i % 4]); UI.banner('불이 켜졌어요!', p.name, true); buildMap(); body.classList.add('lit'); room.keeper.pose = 'wave'; room.keeper.poseT = 3; const n = nextPlace(); setTimeout(() => { if (mode !== 'room' || room?.p !== p || UI.busy || lock) return; UI.say(p.keeper.name, n ? `고마워! 이 차시는 여기까지야. 다음은 ${n.tag}, ${n.name}. 밖으로 나가면 화살표가 관문을 알려 줄 거야.` : '섬의 모든 불이 켜졌어! 운처럼 보이던 일에도 규칙이 있다는 걸, 네가 밝혀낸 거야.', { name: p.keeper.name }); if (!n) UI.after = finale; }, 2600); }
 /* 모든 불이 켜지면: 밖으로 나가 불꽃놀이 */
 async function finale() { await leave(); UI.banner('모든 섬에 불이 켜졌어요!', W.title, true); SND.fx('light'); for (let k = 0; k < 14; k++) setTimeout(() => { if (mode !== 'map') return; const x = player.x + (Math.random() - .5) * 240, y = player.y + (Math.random() - .5) * 240, z = 90 + Math.random() * 70, c = ['#d65442', '#e8b84a', '#8cc3a9', '#fffdf0', '#8fb4e0'][k % 5]; SND.fx('pop'); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; add({ k: 'spark', x, y, z, vx: Math.cos(a) * 34 + Math.sin(a) * 34, vy: Math.sin(a) * 34 - Math.cos(a) * 34, vz: Math.sin(a * 2) * 26, c, t: 1.6, m: 1.6 }); } }, 500 + k * 420); }
 
@@ -243,7 +243,10 @@ const drawBits = (X, Y, late) => { for (const b of bits) { const k = b.t / b.m, 
   else if (b.k === 'smoke') { g.globalAlpha = k * .55; g.fillStyle = '#fffaf0'; const r = 2 + (1 - k) * 4 | 0; g.fillRect(x - r, y - r + 1, r * 2, r * 2 - 2); g.fillRect(x - r + 1, y - r, r * 2 - 2, r * 2); } else if (b.k === 'pie') { g.globalAlpha = Math.min(1, k * 5); g.drawImage(PIE, x - 7, y - 5); } else if (b.k === 'puff') { g.globalAlpha = k * .5; g.fillStyle = '#fbf3df'; g.fillRect(x - 3, y - 1, 2, 2); g.fillRect(x + 2, y, 2, 1); } else if (b.k === 'spark') { g.globalAlpha = Math.min(1, k * 3); g.fillStyle = b.c; g.fillRect(x, y, 2, 2); } else if (b.k === 'ember') { g.globalAlpha = Math.sin(k * Math.PI); g.fillStyle = b.c; g.fillRect(x, y, 1, 1 + (Math.sin(now * 6 + b.p) > 0)); } else if (b.k === 'dust') { g.globalAlpha = Math.sin(k * Math.PI) * .5; g.fillStyle = '#fff6d6'; g.fillRect(x, y, 1, 1); } else { g.globalAlpha = Math.sin(k * Math.PI) * (.6 + .4 * Math.sin(now * 4 + b.p)); g.fillStyle = '#ffe98a'; g.fillRect(x, y, 2, 2); } } g.globalAlpha = 1; };
 
 /* ── 그리기 ── */
-function camWant() { if (mode === 'room') return [0, ROOM.VH / 2 - ROOM.CY + (innerWidth < 640 ? 4 : -4)]; if (!playing) { const [a, b] = mid0(cur); return [a, b + Math.sin(now * .12) * 14]; } return [player.x - player.y, (player.x + player.y) / 2 - 22 - elev(player.x, player.y)]; }
+/* 방이 화면보다 크면 나를 따라가되, 방 밖은 비추지 않는다 */
+function roomCam() { const k = css(), t = body.classList.contains('touch'), w = innerWidth / k, h = innerHeight / k, hw = ROOM.S + 14, a = -ROOM.WH - 10 - (t ? 134 : 84) / k, b = ROOM.S + 34 + (t ? 150 : 40) / k, px = player ? player.x - player.y : 0, py = player ? (player.x + player.y) / 2 - 16 : 0;
+  return [w >= hw * 2 ? 0 : clamp(px, w / 2 - hw, hw - w / 2), h >= b - a ? (a + b) / 2 : clamp(py, a + h / 2, b - h / 2)]; }
+function camWant() { if (mode === 'room') return roomCam(); if (!playing) { const [a, b] = mid0(cur); return [a, b + Math.sin(now * .12) * 14]; } return [player.x - player.y, (player.x + player.y) / 2 - 22 - elev(player.x, player.y)]; }
 const camSnap = () => { [cam.x, cam.y] = camWant(); };
 /* 상자들 사이에 사람 끼워 넣기 */
 function weave(list, movers) { const out = list.map(o => ({ o, k: 0 })), ins = movers.map(a => { let at = 0; list.forEach((o, i) => { const b = o.box; if (!b) return; const f = a.x >= b[2] - 1 || a.y >= b[3] - 1, h = a.x <= b[0] + 1 || a.y <= b[1] + 1; if (f && h ? a.x + a.y > (b[0] + b[1] + b[2] + b[3]) / 2 : f) at = i + 1; }); return { a, at, d: a.x + a.y }; }).sort((p, q) => p.at - q.at || p.d - q.d); const res = []; let j = 0; for (let i = 0; i <= out.length; i++) { while (j < ins.length && ins[j].at === i) res.push(ins[j++]); if (i < out.length) res.push(out[i]); } return res; }
@@ -267,7 +270,7 @@ function draw() {
     for (const id of ['harbor', 'light']) { if (id !== cur) continue; const [a, b] = org(id); g.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 16; i++) { const p = (now * .5 + hash(i, 2, 5) * 5) % 2.2; if (p > 1) continue; const u = 172 + hash(i, 3, 5) * 34, v = 6 + hash(i, 4, 5) * (id === 'light' ? 100 : 200); if (!TILE.inside(id, u, v, 4)) continue; const x = X(a + u, b + v), y = Y(a + u, b + v, RISE[id]); g.globalAlpha = Math.sin(p * Math.PI) * .8; g.fillRect(x | 0, y | 0, 3 + p * 3, 1); } g.globalAlpha = 1; const f = TILE.FALL[id]; g.fillStyle = '#ffffff'; for (let i = 0; i < 26; i++) { const p = (now * (.5 + hash(i, 8, 5) * .3) + hash(i, 9, 5)) % 1, x = f[0] + 2 + hash(i, 7, 5) * (f[1] - f[0] - 4); g.globalAlpha = .9 - p * .8; g.fillRect(X(a, b) + x | 0, Y(a, b, RISE[id]) + TS - x / 2 - 6 + p * 92 | 0, 1, 4); } g.globalAlpha = 1; }
     for (const m of map.eggs) { const x = Math.round(m.sx - ox), y = Math.round(m.sy - oy), got = save.eggs?.[m.e.id]; if (x < -20 || y < -20 || x > LW + 20 || y > LH + 20) continue; g.drawImage(m.e.c, x - 6, y - 12, 12, 12); const p = (now * .45 + m.x) % 1; if (!got && p < .3) { const r = Math.round(Math.sin(p / .3 * Math.PI) * 3); g.fillStyle = '#fffdf0'; g.fillRect(x + 4 - r, y - 12, r * 2 + 1, 1); g.fillRect(x + 4, y - 12 - r, 1, r * 2 + 1); } }
     if (mark) { g.fillStyle = '#d65442'; const r = Math.round((1 - mark.t / .7) * 7) + 3, x = X(mark.x, mark.y) | 0, y = Y(mark.x, mark.y, elev(mark.x, mark.y)) | 0; for (let i = 0; i < 24; i++) g.fillRect(x + Math.round(Math.cos(i * .262) * r), y + Math.round(Math.sin(i * .262) * r / 2), 1, 1); }
-    const vis = map.objs.filter(o => o.c && o.sx - ox < LW && o.sy - oy < LH && o.sx - ox + o.c.width > 0 && o.sy - oy + o.c.height > 0), men = [...map.folk, ...(playing ? [player] : [])];
+    const vis = map.objs.filter(o => o.c && o.sx - ox < LW && o.sy - oy < LH && o.sx - ox + o.c.width > 0 && o.sy - oy + o.c.height > 0), men = [...map.folk, ...pals, ...(playing ? [player] : [])];
     for (const e of weave(vis, men)) e.a ? drawMan(e.a, Math.round(X(e.a.x, e.a.y)), Math.round(Y(e.a.x, e.a.y, elev(e.a.x, e.a.y)))) : g.drawImage(e.o.c, e.o.sx - ox, e.o.sy - oy);
     /* 건물 뒤에 가려지면 옅게 비쳐 보인다 */
     if (playing) { const s = sprOf(player); g.globalAlpha = .26; g.drawImage(s.cv[player.dir][frameOf(player)], Math.round(X(player.x, player.y)) - s.ax, Math.round(Y(player.x, player.y, elev(player.x, player.y))) - s.ay); g.globalAlpha = 1; }
@@ -275,11 +278,11 @@ function draw() {
     if (S !== 'day') { g.globalCompositeOperation = 'multiply'; g.fillStyle = S === 'night' ? '#8790c4' : '#ffd8b4'; g.fillRect(0, 0, LW, LH); g.globalCompositeOperation = 'lighter'; for (const [x, y, z] of lampAt) { const a = X(x, y) - 40 | 0, b = Y(x, y, z) - 30 | 0; if (a > -80 && b > -60 && a < LW && b < LH) { g.globalAlpha = S === 'night' ? .9 : .4; g.drawImage(GLOW, a, b); } } for (const o of map.doors) if (o.lit || o.id === 'home') { g.globalAlpha = S === 'night' ? .85 : .35; g.drawImage(GLOW, Math.round(X(o.x + 20, o.y - 16)) - 80, Math.round(Y(o.x + 20, o.y - 16, 16 + o.up)) - 60, 160, 120); } if (map.doors.find(o => o.id === 'light')?.lit) { const [a, b] = org('light'), x = X(a + 92, b + 57), y = Y(a + 92, b + 57, 87 + RISE.light), w = now * .5; for (const d of [0, Math.PI]) for (const [sp, al] of [[.13, .1], [.07, .13]]) { g.globalAlpha = S === 'night' ? al * 1.6 : al * .8; g.fillStyle = '#ffe9a0'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(w + d - sp) * 420, y + Math.sin(w + d - sp) * 210); g.lineTo(x + Math.cos(w + d + sp) * 420, y + Math.sin(w + d + sp) * 210); g.fill(); } g.globalAlpha = 1; g.drawImage(GLOW, x - 40 | 0, y - 30 | 0); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; } drawBits(X, Y, true);
     const n = playing && !UI.busy && nextPlace(), d = n && (n.id === cur ? map.doors.find(o => o.id === n.id) : map.gates.find(o => o.to === toward(n.id))); if (d) pointer(Math.round(X(d.x, d.y)), Math.round(Y(d.x, d.y, d.to ? d.z + 26 : 36 + d.up)));
   } else if (room) {
-    const R = room.R, bx = -ROOM.CX - ox, by = -ROOM.CY - oy + ROOM.CY - ROOM.CY + 0, x0 = Math.round(X(0, 0)), y0 = Math.round(Y(0, 0)); g.fillStyle = 'rgba(120,98,70,.12)'; for (let j = 0; j < 142; j++) { const w = j < 71 ? j * 2 : (142 - j) * 2; g.fillRect(x0 - w, y0 + 22 + j, w * 2, 1); }
+    const R = room.R, bx = -ROOM.CX - ox, by = -ROOM.CY - oy + ROOM.CY - ROOM.CY + 0, x0 = Math.round(X(0, 0)), y0 = Math.round(Y(0, 0)); g.fillStyle = 'rgba(120,98,70,.12)'; for (let j = 0; j < ROOM.S; j++) { const w = j < ROOM.S / 2 ? j * 2 : (ROOM.S - j) * 2; g.fillRect(x0 - w, y0 + 22 + j, w * 2, 1); }
     g.drawImage(R.bg, x0 - ROOM.CX, y0 - ROOM.CY);
-    R.pal.forEach((c, i) => { g.fillStyle = INK; g.fillRect(x0 - 142 + i * 9 , y0 - 96, 9, 9); g.fillStyle = c; g.fillRect(x0 - 141 + i * 9, y0 - 95, 7, 7); }); digits(String(W.places.indexOf(room.p) + 1).padStart(4, '0'), x0 + 110, y0 + 152, '#8a7a62');
+    R.pal.forEach((c, i) => { g.fillStyle = INK; g.fillRect(x0 - ROOM.S + i * 9 , y0 + ROOM.S + 10, 9, 9); g.fillStyle = c; g.fillRect(x0 - ROOM.S + 1 + i * 9, y0 + ROOM.S + 11, 7, 7); }); digits(String(W.places.indexOf(room.p) + 1).padStart(4, '0'), x0 + ROOM.S - 32, y0 + ROOM.S + 10, '#8a7a62');
     if (mark) { g.fillStyle = '#d65442'; const r = Math.round((1 - mark.t / .7) * 7) + 3, x = X(mark.x, mark.y) | 0, y = Y(mark.x, mark.y) | 0; for (let i = 0; i < 24; i++) g.fillRect(x + Math.round(Math.cos(i * .262) * r), y + Math.round(Math.sin(i * .262) * r / 2), 1, 1); }
-    for (const e of weave(room.list, [room.keeper, player])) e.a ? drawMan(e.a, Math.round(X(e.a.x, e.a.y)), Math.round(Y(e.a.x, e.a.y))) : g.drawImage(e.o.c, x0 - e.o.ax, y0 - e.o.ay); g.drawImage(R.over.c, x0 - R.over.ax, y0 - R.over.ay);
+    for (const e of weave(room.list, [room.keeper, ...pals, player])) e.a ? drawMan(e.a, Math.round(X(e.a.x, e.a.y)), Math.round(Y(e.a.x, e.a.y))) : g.drawImage(e.o.c, x0 - e.o.ax, y0 - e.o.ay); g.drawImage(R.over.c, x0 - R.over.ax, y0 - R.over.ay);
     if (!room.lit && !R.open) { g.fillStyle = 'rgba(60,56,84,.13)'; g.save(); g.translate(x0 - ROOM.CX, y0 - ROOM.CY); ROOM.hexPath(g); g.fill(); g.restore(); }
     g.globalCompositeOperation = 'lighter'; const fl = .5 + Math.sin(now * 2.1) * .06; for (const [x, y] of R.glows) { g.globalAlpha = room.lit ? fl + .2 : .16; g.drawImage(GLOW, x0 - ROOM.CX + x - 70, y0 - ROOM.CY + y - 46, 140, 104); } if (room.flash > 0) { g.globalAlpha = room.flash * .4; g.fillStyle = '#ffe9b0'; g.fillRect(0, 0, LW, LH); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; drawBits(X, Y); drawBits(X, Y, true);
     const n = !UI.busy && !UI.saying && nextItem(); if (n) pointer(Math.round(X(n.x, n.y)), Math.round(Y(n.x, n.y, n.z + 6)));
@@ -293,24 +296,40 @@ function hud() {
   if (mode === 'map') { const k = css(); for (const { d, o } of GT) { const x = (o.x - o.y - cam.x) * k + innerWidth / 2, y = ((o.x + o.y) / 2 - o.z - cam.y) * k + innerHeight / 2; put(d, x, y, !UI.saying && x > -80 && x < innerWidth + 80 && y > 60 && y < innerHeight + 20); } }
   else for (const { d, i } of RT) { const [x, y] = scr(i.x, i.y, i.z), nx = nextItem(); const show = i.kind === 'exit' ? Math.hypot(i.x - player.x, i.y - player.y) < 60 : i.kind === 'toy' ? false : true; put(d, x, i.kind === 'exit' ? y + 30 : y, show && !UI.busy && !UI.saying && i !== nx); }
 }
+/* ── 함께 걷는 친구들(js/pals.js) ── 받은 자리를 향해 걸어가게 그린다 */
+const PAL = UI.pals, palTag = new Map(); let pals = [];
+const tellPals = still => PAL.me(cur, mode === 'room', player.x, player.y, player.dir, !still && player.moving ? 1 : player.pose === 'sit' ? 2 : player.pose === 'wave' ? 3 : 0);
+function palStep(dt) {
+  pals = []; if (PAL?.on && player) {
+    if (!lock) tellPals(); const inn = mode === 'room', h = inn ? 36 : 30, t = performance.now();
+    for (const q of PAL.list.values()) {
+      if (q.p !== cur || q.inn !== inn || (inn ? q.x < 0 || q.y < 0 || q.x > ROOM.S || q.y > ROOM.S + 6 : !where(q.x, q.y))) { q.body = null; continue; }
+      let a = q.body; if (!a || a.h !== h || a.spec.job !== q.j) a = q.body = Object.assign(person({ job: q.j }, q.x, q.y, h), { dir: q.d }); const dx = q.x - a.x, dy = q.y - a.y, far = Math.hypot(dx, dy); if (q.jump || far > 150) { a.x = q.x; a.y = q.y; q.jump = false; }
+      else if (far > .5) { const sp = Math.min(far, Math.max(inn ? 58 : 76, far * 3) * dt); a.x += dx / far * sp; a.y += dy / far * sp; if (far > 2) a.dir = DIR(dx, dy); }
+      a.moving = far > 1.5 || (q.m === 1 && t - q.at < 450); if (a.moving) { a.walk += dt * 8; a.pose = 0; } else { a.walk = 0; a.dir = q.d; a.pose = q.m === 2 ? 'sit' : q.m === 3 ? 'wave' : 0; } a.q = q; pals.push(a);
+    }
+  }
+  const ids = new Set(pals.map(a => a.q.id)); for (const [id, d] of palTag) if (!ids.has(id)) { d.remove(); palTag.delete(id); }
+}
+function palHud() { for (const a of pals) { let d = palTag.get(a.q.id); if (!d) { palTag.set(a.q.id, d = tag('<b></b>', 'pal')); d.onclick = () => { if (UI.busy || lock) return; const b = pals.find(p => p.q.id === a.q.id); if (b) player.dir = DIR(b.x - player.x, b.y - player.y); wave(); }; } const b = d.firstChild; if (b.textContent !== a.q.n) b.textContent = a.q.n; const [x, y] = scr(a.x, a.y, (mode === 'room' ? 0 : elev(a.x, a.y)) + a.h + 3); put(d, x, y, !UI.saying && !UI.busy && x > -40 && x < innerWidth + 40 && y > 40 && y < innerHeight + 20); } }
 let last = performance.now();
 function tick(t) {
-  if (body.classList.contains('boarding')) { last = t; return setTimeout(() => requestAnimationFrame(tick), 250); }   /* 나눔판이 화면을 다 덮는 동안은 지도를 쉬게 한다 */
-  const dt = Math.min(.05, (t - last) / 1000); last = t; now += dt; if (playing) { move(player, dt); for (const a of [player, ...(mode === 'room' ? [room?.keeper] : map.folk)]) if (a && a.poseT > 0 && (a.poseT -= dt) <= 0) a.pose = 0; if (mode === 'map') for (const f of map.folk) { if (Math.hypot(f.x - player.x, f.y - player.y) < 40) f.dir = DIR(player.x - f.x, player.y - f.y); else if (Math.random() < dt * .12) f.dir = [0, 1, 7, 2, 6][Math.random() * 5 | 0]; } if (room?.flash > 0) room.flash -= dt * .7; }
-  live(dt); const [wx, wy] = camWant(), k = ease(dt, mode === 'room' ? 20 : 6); cam.x += (wx - cam.x) * k; cam.y += (wy - cam.y) * k; draw(); hud(); requestAnimationFrame(tick);
+  if (body.classList.contains('boarding')) { if (PAL?.on && player) tellPals(true); last = t; return setTimeout(() => requestAnimationFrame(tick), 250); }   /* 나눔판이 화면을 다 덮는 동안은 지도를 쉬게 한다 */
+  const dt = Math.min(.05, (t - last) / 1000); last = t; now += dt; if (playing) { move(player, dt); for (const a of [player, ...(mode === 'room' ? [room?.keeper] : map.folk)]) if (a && a.poseT > 0 && (a.poseT -= dt) <= 0) a.pose = 0; if (mode === 'map') for (const f of map.folk) { if (Math.hypot(f.x - player.x, f.y - player.y) < 40) f.dir = DIR(player.x - f.x, player.y - f.y); else if (Math.random() < dt * .12) f.dir = [0, 1, 7, 2, 6][Math.random() * 5 | 0]; } if (room?.flash > 0) room.flash -= dt * .7; palStep(dt); }
+  live(dt); const [wx, wy] = camWant(), k = ease(dt, mode === 'room' ? 20 : 6); cam.x += (wx - cam.x) * k; cam.y += (wy - cam.y) * k; draw(); hud(); palHud(); requestAnimationFrame(tick);
 }
 
 /* ── 화면 쪽에서 부르는 것 ── */
 UI.isOpen = isOpen;
 Object.assign(UI.on, {
   board: () => { if (!playing || UI.busy) return; const p = placeOf(cur); UI.board(p && isOpen(p) ? p : UI.plaza); },
-  act, atlas: () => { if (!playing || UI.busy) return; UI.atlas({ teacher: !!save.teacher, isOpen, here: cur, eggs: save.eggs || {} }); }, record: () => { if (!playing || UI.busy) return; UI.record({ me: save.me, look: save.look, teacher: !!save.teacher }); },
+  act, atlas: folders => { if (!playing || UI.busy) return; UI.atlas({ teacher: !!save.teacher, isOpen, here: cur, eggs: save.eggs || {}, look: save.look, next: nextPlace()?.id, first: folders ? 'folders' : 'map' }); }, record: () => { if (!playing || UI.busy) return; UI.record({ me: save.me, look: save.look, teacher: !!save.teacher }); },
   goal: () => { if (UI.busy || lock || !playing) return; if (mode === 'room') { const n = nextItem(); if (n) tapThing(n); } else { const p = nextPlace(); if (!p) return; if (p.id !== cur) return goGate(toward(p.id)); const o = map.doors.find(d => d.id === p.id); if (o) goTo(o.x, o.y); } },
   sound: () => { SND.start(); save.sound = save.sound === false; persist(); SND.set(save.sound); UI.soundIcon(save.sound); UI.toast(save.sound ? '소리를 켰어요' : '소리를 껐어요'); }, settingsOpen: () => { if (!playing || UI.busy) return; UI.settings({ teacher: !!save.teacher, lite: !!save.lite, sound: save.sound !== false, sky: save.sky }); }, travel,
   closed: () => { if (mode !== 'room' || !room || UI.busy) return; const was = room.lit; if (!was && UI.placeLit(room.p)) lightUp(); else { const f = room.flash; buildRoom(room.p); room.flash = f; } },
   setting: (k, v) => { if (k === 'teacher' || k === 'lite') { save[k] = v; persist(); body.classList.toggle(k, v); if (k === 'teacher' && mode === 'room') buildRoom(room.p); } else if (k === 'sound') { save.sound = v; persist(); SND.start(); SND.set(v); UI.soundIcon(v); } else if (k === 'sky') { save.sky = v; persist(); song(); } else if (k === 'home') travel('home'); else if (k === 'job') UI.pickJob({ look: save.look, me: save.me }); else if (k === 'reset') { UI.boardReset?.(); for (const n of ['seen', 'solved', 'notes', 'visited', 'memo', 'toys', 'quest', 'eggs']) delete save[n]; persist(); buildMap(); travel('home'); UI.toast('기록을 지웠어요'); } },
-  start: (look, me) => { const fresh = !save.look; save.look = { job: look.job }; save.me = me; persist(); if (SYNC) SYNC.who = { id: SYNC.dev, ...me, job: W.jobs.find(j => j.id === look.job)?.name || '' }; const first = !playing, at = map.doors[0]; if (first || !player) { player = person({ job: look.job }, at.x + 4, at.y + 10, 30); player.dir = 1; } else player.spec = { job: look.job }; playing = true; UI.hud(look, me); SND.start(); SND.set(save.sound !== false); UI.soundIcon(save.sound !== false); size(); if (mode === 'map') { song(); camSnap(); }
-    if (first) setTimeout(() => UI.on.atlas(), 350); }
+  start: (look, me) => { const fresh = !save.look; save.look = { job: look.job }; save.me = me; persist(); if (SYNC) SYNC.who = { id: SYNC.dev, ...me, job: W.jobs.find(j => j.id === look.job)?.name || '' }; const first = !playing, at = map.doors[0]; if (first || !player) { player = person({ job: look.job }, at.x + 4, at.y + 10, 30); player.dir = 1; } else player.spec = { job: look.job }; playing = true; UI.hud(look, me); PAL?.fresh(look.job); PAL?.auto(); SND.start(); SND.set(save.sound !== false); UI.soundIcon(save.sound !== false); size(); if (mode === 'map') { song(); camSnap(); }
+    if (first) setTimeout(() => UI.on.atlas(true), 350); }
 });
 
 /* ── 열기 ── */
@@ -319,4 +338,4 @@ Object.assign(UI.on, {
   body.classList.toggle('teacher', !!save.teacher); body.classList.toggle('lite', !!save.lite); buildMap();
   size(); camSnap(); $('#loading').remove(); $('#fade').classList.remove('in'); UI.showTitle(save.look ? { look: save.look, me: save.me } : null); requestAnimationFrame(t => { last = t; tick(t); }); for (const [id] of TITLE) { if (playing) break; TS0[id] = TILE.shot(id, true); await new Promise(r => setTimeout(r, 30)); }
 })();
-window.GAME = { save, draw, map, cam, get player() { return player; }, get room() { return room; }, get mode() { return mode; }, travel, hop, enter, leave, get cur() { return cur; }, where, tapThing, onMap, inRoom, route, tick: n => { for (let i = 0; i < n; i++) { now += .033; if (playing) move(player, .033); } } };
+window.GAME = { save, draw, map, cam, get player() { return player; }, get room() { return room; }, get mode() { return mode; }, travel, hop, enter, leave, get cur() { return cur; }, get pals() { return pals; }, wave, where, tapThing, onMap, inRoom, route, tick: n => { for (let i = 0; i < n; i++) { now += .033; if (playing) move(player, .033); } } };

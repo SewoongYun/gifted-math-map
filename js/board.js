@@ -37,6 +37,7 @@
   const show = id => $$(`img[data-pic="${id}"]`).forEach(i => { i.src = 'data:image/jpeg;base64,' + PIC.get(id); i.parentNode.classList.add('got'); });
   const pull = async () => { if (pulling) return; pulling = true; while (wait.size) { const ids = [...wait].slice(0, 6); ids.forEach(i => wait.delete(i)); try { const r = await ask({ board: 'thumbs', ids }); for (const [i, d] of Object.entries(r.pics || {})) { PIC.set(i, d); show(i); } } catch { break; } } pulling = false; };
 
+  UI.wall = { ask, bad, code, nickOf };                                             /* 함께 걷기(js/pals.js)도 같은 암호를 쓴다 */
   let draft = '';                                                                  /* 올리다 만 글은 창을 닫아도 남는다 */
   const ago = t => { const d = new Date(t), m = Math.floor((Date.now() - d) / 60000); return !(m >= 1) ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
   const LANE = ['#e8b84a', '#d65442', '#4f7a5a', '#4e7f86', '#c98a2b', '#7d6aa6', '#b8607a'];
@@ -155,7 +156,7 @@
       g.onsubmit = async e => {
         e.preventDefault(); if (go.disabled) return; const c = ci.value.trim(), k = $('[data-g=nick]', g); if (!c) return ci.focus(); if (k) { const v = k.value.trim(); if (!v) return k.focus(); const no = bad(v); if (no) return nope(no); nickBox.set(v); }
         go.disabled = true; go.textContent = '확인하는 중…'; let r = null; try { r = await ask({ board: 'list', place: 'all', code: c }); } catch { /* 아래에서 알린다 */ } if (!box.isConnected) return; go.disabled = false; go.textContent = '들어가기';
-        if (r?.ok) { code.set(c); g.remove(); box.classList.remove('locked'); K.snd('done'); sig = ''; take(r); pick(cur, true); return tick(); }
+        if (r?.ok) { code.set(c); UI.pals?.auto(); g.remove(); box.classList.remove('locked'); K.snd('done'); sig = ''; take(r); pick(cur, true); return tick(); }
         K.snd('no'); p.textContent = !r ? '이어지지 않았어요. 잠시 뒤 다시 눌러 주세요.' : r.why === 'code' ? '암호가 달라요. 다시 적어 주세요.' : r.why === 'off' ? '나눔판이 아직 닫혀 있어요.' : '들어가지 못했어요. 잠시 뒤 다시 눌러 주세요.'; ci.select(); ci.focus();
       };
       box.append(g); ci.focus({ preventScroll: true });

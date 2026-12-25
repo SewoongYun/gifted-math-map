@@ -1,7 +1,8 @@
 /* 건물 안: 잘라 놓은 상자 같은 육각 방 열 곳. 방마다 쓰는 색을 정해 두고, 불이 켜지면(A) 강조색이 바뀐다 */
 (() => {
   const { pencil, sheet, dk, lt, hash, noise, mix, FOL } = ISO;
-  const S = 142, WH = 106, VW = 344, VH = 316, CX = 172, CY = 120;
+  /* S: 바닥 한 변. MID: 가운데 체험물을 앞으로 민 만큼, STEP: 계단이 시작하는 자리 */
+  const S = 190, WH = 106, VW = 440, VH = 364, CX = 220, CY = 120, MID = 24, STEP = 108;
   const INK = '#2f2b2a', CR = '#fbf3df', WOOD = '#8a5f45', DARK = '#5a3b32', TAN = '#c9a87c';
   const val = (c, u, v) => typeof c === 'function' ? c(u, v) : c;
 
@@ -146,7 +147,7 @@
 
     barn: A => { const sky = A ? '#c5ece4' : '#f4efe0', fr = '#3d3a30'; const V = s => (u, v) => { const g = u % 58, h = v; if (v > 98 || g < 3 || v < 10) return v < 10 && g >= 3 ? (v > 7 ? lt(fr, .16) : fr) : fr; if (v > 78 && v < 82) return fr; if (v >= 82) return (u + v) % 19 < 2 || (u - v + 200) % 19 < 2 ? fr : sky; return outside(sky, FOL.olive, 46, s)(u, v - 10); }; return {
       pal: [CR, '#e0cf9f', '#c9b45c', '#a7a04f', '#7d8043', '#565f3a', fr, '#a87650', A ? '#8fd6cf' : '#8db8a8', '#e8b84a'],
-      L: V(3), R: V(9), F: (x, y) => { const e = Math.min(x, y, S - x, S - y); if (e < 9) return planks('#8a5f45', 9)(x, y); const k = noise(x / 5, y / 5, 4) + hash(x / 2 | 0, y | 0, 2) * .3; return [[82, 98], [93, 108], [95, 122]].some(([a, b]) => Math.hypot(x - a, y - b) < 5.5) ? (hash(x | 0, y | 0, 8) > .8 ? '#c9b48a' : '#d9c7a3') : k > .95 ? '#d3c878' : k > .6 ? '#b3ae55' : k > .34 ? '#9aa04c' : '#7d8a43'; }, open: true,
+      L: V(3), R: V(9), F: (x, y) => { const e = Math.min(x, y, S - x, S - y); if (e < 9) return planks('#8a5f45', 9)(x, y); const k = noise(x / 5, y / 5, 4) + hash(x / 2 | 0, y | 0, 2) * .3; return [[104, 124], [113, 136], [118, 150], [120, 165]].some(([a, b]) => Math.hypot(x - a, y - b) < 5.5) ? (hash(x | 0, y | 0, 8) > .8 ? '#c9b48a' : '#d9c7a3') : k > .95 ? '#d3c878' : k > .6 ? '#b3ae55' : k > .34 ? '#9aa04c' : '#7d8a43'; }, open: true,
       bg(I, L, Rw) { Rw.box(70, 0, 30, 14, 12, '#a87650'); I.box(74, 3, 14, 20, 7, 6, '#e0cf9f'); T.pot(I, 100, 7, 0, 5, '#b9603c', FOL.green, 5, 14); },
       ob: [[20, I => { I.box(3, 3, 0, 20, 16, 13, '#d9b45a', { l: (u, v) => v === 4 || v === 9 ? '#a87650' : hash(u, v, 2) > .7 ? '#e8cf7a' : '#d9b45a', r: (u, v) => v === 4 || v === 9 ? '#7a5542' : hash(u, v, 3) > .7 ? '#cda94e' : '#b8943f' }); I.box(5, 5, 13, 13, 12, 10, '#d9b45a', { l: (u, v) => hash(u, v, 5) > .7 ? '#e8cf7a' : '#d9b45a' }); }], [50, I => { for (let i = 0; i < 4; i++) { const x = 28 + i * 11, y = 6; const [cx, cy] = I.pr(x, y, 0).map(Math.round); I.P.r(cx, cy - 14, 1, 14, '#5f7d4c'); I.leaf(cx, cy - 6, 3, FOL.green, i, .6); I.P.ell(cx, cy - 16, 4, 4, '#e8b84a').ell(cx, cy - 16, 2, 2, DARK); } }], [104, I => T.barrel(I, 9, 96, 0, 7, 13, '#a87650', '#8db8a8')]],
       lamps: [[60, 26, 88, 36, '#a87650']] }; },
@@ -233,6 +234,28 @@
   /* 방마다 걸어 다닐 수 없는 자리 [x0, y0, x1, y1] ── */
   const ROOMN = Object.keys(R), RED0 = '#d65442';
   const SOLID = { truss: [[0, 0, 17, 17], [3, 26, 16, 39], [2, 102, 14, 114]], temple: [[3, 3, 15, 15], [14, 0, 27, 11], [100, 0, 113, 11], [0, 101, 11, 116], [3, 95, 15, 107]], clinic: [[2, 2, 58, 24], [3, 96, 15, 108]], market: [[2, 2, 16, 38], [30, 5, 42, 17], [2, 98, 16, 112]], barn: [[3, 3, 24, 20], [24, 0, 66, 11], [70, 0, 106, 13], [2, 89, 16, 103], [80, 72, 92, 84]], harbor: [[0, 0, 46, 19], [2, 92, 20, 112], [97, 2, 111, 16]], works: [[2, 2, 14, 14], [16, 2, 69, 17], [2, 100, 15, 113]], hq: [[0, 0, 14, 14], [14, 0, 48, 11], [50, 0, 80, 10], [2, 98, 18, 117]], archive: [[0, 0, 15, 15], [0, 16, 11, 62], [16, 0, 68, 11], [42, 8, 58, 28], [86, 0, 116, 11], [3, 98, 17, 129]], light: [[2, 2, 14, 14], [18, 0, 78, 14], [2, 94, 16, 108]] };
+  /* ── 벽이 길어진 만큼(u 136~184) 방마다 다른 장식 ── 바닥에 서는 것은 SIDE 에 자리를 적어 지나가지 못하게 한다 ── */
+  const PAPER = [[3, 4, 9, 11, '#fffaf0'], [15, 3, 11, 9, '#ffe9a8'], [29, 5, 9, 12, '#c5ece4'], [4, 18, 12, 10, '#f6c9bd'], [19, 16, 9, 13, '#fffaf0'], [31, 20, 8, 8, '#ffe9a8']];
+  const board = (w, u, v, c) => w.frame(u, v, 44, 36, '#b98a5e', (i, j) => { for (const [x, y, a, b, k] of PAPER) if (i >= x && j >= y && i < x + a && j < y + b) return j === y + b - 2 && Math.abs(i - x - a / 2) < 1 ? '#d65442' : (j - y) % 3 === 1 && i > x && i < x + a - 2 && j < y + b - 3 ? dk(k, .22) : k; return c; });
+  const arch = (w, u, s, A) => { w.r(u - 3, 24, 34, 58, dk(s, .12)); w.r(u, 26, 28, 60, (i, j) => { const top = 44 + Math.sqrt(Math.max(0, 196 - (i - 14) ** 2)); return j < top ? outside(A ? '#c5ece4' : '#f7eedb', FOL.olive, 16, u)(i, j) : j < top + 2 ? '#b89a72' : null; }, true); w.r(u - 3, 22, 34, 3, CR); w.r(u + 13, 26, 2, 56, s); };
+  const chest = (w, u, ww, h, c) => w.box(u, 0, ww, h, 11, c, { [w.side === 'L' ? 'r' : 'l']: (i, j) => i % 13 < 1 || j < 2 ? dk(c, .3) : j === (h >> 1) && i % 13 > 4 && i % 13 < 9 ? '#e8b84a' : c });
+  const bench = (I, w, u, ww, c, a, b) => { w.box(u, 0, ww, 9, 12, c); for (let i = 0; i * 14 + 12 <= ww; i++) { const [x, y] = w.at(u + 2 + i * 14, 1); I.box(x, y, 9, w.side === 'L' ? 9 : 11, w.side === 'L' ? 11 : 9, 3, i % 2 ? b : a); } };
+  const EXT = {
+    truss(I, L, W, A) { board(L, 140, 44, '#c9a87c'); chest(L, 128, 34, 16, '#8a5f45'); W.win(128, 46, 40, 38, { f: '#e9dcc0', n: 2, see: outside(A ? '#c5ece4' : '#f4f1e4', FOL.olive, 10, 6) }); T.crate(I, 128, 2, 0, 14, '#b98a5e'); T.crate(I, 144, 2, 0, 12, '#c9a87c'); T.crate(I, 131, 3, 14, 9, '#a87650'); },
+    temple(I, L, W, A) { const s = '#dccda9'; arch(L, 136, s, A); arch(W, 132, s, A); W.box(124, 0, 40, 9, 12, '#ece0c2'); L.box(124, 0, 38, 9, 12, '#ece0c2'); T.vine(L, 172, 96, 34, FOL.olive, 5); T.vine(W, 174, 98, 28, FOL.green, 8); },
+    clinic(I, L, W, A) { L.shelf(138, 62, 42, '#ffffff', row(9, 5, ['#8cc3a9', '#d65442', '#c5ece4', '#e8b84a'], 6, 11)); L.shelf(138, 42, 42, '#ffffff', row(9, 8, ['#4e8f86', '#f6c9bd', '#8cc3a9'], 6, 11)); chest(L, 126, 36, 17, '#e9dcc0'); W.win(128, 46, 40, 38, { f: '#ffffff', n: 2, m: 2, see: outside(A ? '#c5ece4' : '#f7f1e2', FOL.green, 8, 7) }); bench(I, W, 124, 42, '#e9dcc0', '#8cc3a9', '#ffffff'); },
+    market(I, L, W, A) { board(L, 140, 46, '#4a3a35'); chest(L, 126, 36, 15, '#8a5f45'); W.shelf(130, 62, 44, '#a87650', row(10, 4, ['#d65442', '#e8b84a', '#8cc3a9', CR], 6, 11)); W.shelf(130, 40, 44, '#a87650', row(10, 9, ['#e8b84a', '#4e7f86', '#d65442', CR], 6, 11)); T.barrel(I, 131, 9, 0, 7, 13, '#a87650', '#d65442'); T.barrel(I, 148, 9, 0, 7, 13, '#a87650', '#e8b84a'); },
+    barn(I, L, W) { for (const w of [L, W]) { w.box(124, 0, 40, 8, 11, '#a87650'); for (let i = 0; i < 4; i++) { const [x, y] = w.at(129 + i * 10, 5), [cx, cy] = I.pr(x, y, 8).map(Math.round); I.P.r(cx, cy - 9, 1, 9, '#5f7d4c'); I.leaf(cx, cy - 4, 4, FOL.green, i + (w === L ? 0 : 7), .7); I.P.ell(cx, cy - 11, 3, 3, ['#d65442', '#e8b84a', '#f6c9bd', '#fffaf0'][i]); } } },
+    harbor(I, L, W, A) { L.win(136, 44, 42, 40, { f: CR, n: 2, see: seaView(A ? '#d8f2ec' : '#f7f5ea', A ? '#5fb3c0' : '#a9c8c0') }); chest(L, 126, 36, 14, '#8a5f45'); board(W, 132, 42, '#c9a87c'); T.barrel(I, 131, 9, 0, 7, 14, '#a87650'); T.crate(I, 142, 2, 0, 14, '#c9a87c'); },
+    works(I, L, W, A) { L.shelf(138, 62, 42, '#a87650', row(9, 3, ['#c98a2b', '#8fa39a', '#d65442', CR], 6, 11)); L.shelf(138, 42, 42, '#a87650', row(9, 6, ['#8cc3a9', '#c98a2b', '#8fa39a'], 6, 11)); chest(L, 126, 36, 17, '#5a6b65'); board(W, 132, 44, '#4e5d59'); chest(W, 124, 40, 15, '#5a6b65'); },
+    hq(I, L, W, A) { const r = A ? '#4e7f86' : '#a83f36'; board(L, 140, 50, '#c9a87c'); chest(L, 126, 36, 17, '#6b4a3a'); W.win(130, 50, 38, 38, { f: CR, n: 2, m: 2, see: outside(A ? '#c5ece4' : '#f7f1e2', FOL.olive, 6, 9) }); bench(I, W, 124, 42, '#8a5f45', r, '#e8b84a'); },
+    archive(I, L, W) { bookcase(L, 126, 38, 72, '#6b4a3a', 12); bookcase(W, 126, 38, 72, '#6b4a3a', 15); },
+    light(I, L, W, A) { L.win(130, 34, 44, 52, { f: '#ffffff', n: 2, see: seaView(A ? '#d8f2ec' : '#f7f5ea', A ? '#5fb3c0' : '#a9c8c0') }); L.box(126, 0, 36, 10, 12, '#c9a87c', { r: (u, v) => u % 18 < 1 ? '#8a5f45' : '#d9b98c' }); board(W, 132, 46, '#e9dcc0'); bench(I, W, 124, 42, '#c9a87c', '#d65442', '#8cc3a9'); }
+  };
+  const SIDE = [[0, 124, 13, 164], [122, 0, 166, 14]];
+  /* 앞쪽에 둘러앉는 자리(지나다닐 수 있다) */
+  const MAT = [152, 150, 25];
+  for (const id of ROOMN) { SOLID[id] = [...(id === 'barn' ? SOLID[id].map(b => b[0] === 80 ? b.map(v => v + MID) : b) : SOLID[id]), ...SIDE]; }
   /* ── 방 한 채 굽기 ── */
   const memo = new Map();
   function build(id, A) {
@@ -242,37 +265,40 @@
     const base = '#6b4a3a';
     const F = T0.F, sunL = T0.open ? null : { truss: [30, 62], temple: [30, 92], clinic: [24, 54], harbor: [30, 46], hq: [24, 54], archive: [78, 108], light: [16, 110] }[id];
     I.faceL(S, 0, S, -7, 7, (u, v) => v > 5 ? lt(base, .16) : (u % 24 < 1 ? dk(base, .3) : base)); I.faceR(S, 0, S, -7, 7, (u, v) => v > 5 ? lt(base, .05) : (u % 24 < 1 ? dk(base, .42) : dk(base, .26)));
-    I.flat(0, 0, S, S, 0, (x, y) => { let k = val(F, x, y); if (T0.rug) { const [rx, ry, rw, rd, a, b, e] = T0.rug; if (x >= rx && y >= ry && x < rx + rw && y < ry + rd) k = rug(rw, rd, a, b, e)(x - rx, y - ry); }
+    I.flat(0, 0, S, S, 0, (x, y) => { let k = val(F, x, y); if (T0.rug) { const [x0, y0, w0, d0, a, b, e] = T0.rug, rx = x0 + MID - 4, ry = y0 + MID, rw = w0 + 12, rd = d0 + 6; if (x >= rx && y >= ry && x < rx + rw && y < ry + rd) k = rug(rw, rd, a, b, e)(x - rx, y - ry); }
       if (sunL && x > 6 && x < 84) { const s = y - x * .42, n = id === 'light' ? 5 : 2, q = (s - sunL[0]) / (sunL[1] - sunL[0]); if (q > 0 && q < 1 && (q * n) % 1 > .12) k = lt(k, A ? .34 : .24); }
+      const mr = Math.hypot(x - MAT[0], y - MAT[1]); if (mr < MAT[2]) { const mc = typeof T0.pal[8] === 'string' ? T0.pal[8] : RED0, a = (Math.atan2(y - MAT[1], x - MAT[0]) / Math.PI * 8 + 16 | 0) % 2; k = mr > MAT[2] - 1.5 ? dk(mc, .4) : mr > MAT[2] - 4 ? CR : mr < 6 ? CR : a ? lt(mc, .28) : mc; }
       if (x < 5 || y < 5) k = dk(k, .18); return k; });
     for (let i = 0; i < S; i++) { g.fillStyle = dk(DARK, .3); for (const sx of [CX + i, CX - 1 - i]) g.fillRect(sx, CY + (i >> 1) - 1, 1, 2); }
     /* 벽 */
     const L = wallPen(I, 'L'), Rw = wallPen(I, 'R'); L.all(T0.L); Rw.all(T0.R);
     for (const w of [L, Rw]) w.r(0, 0, S, 3, u => T0.open ? null : dk(DARK, .1)).r(0, 0, 2, WH, (u, v) => u < 1 ? 'rgba(47,43,42,.3)' : 'rgba(47,43,42,.14)', true);
-    T0.bg(I, L, Rw); if (!T0.open && id !== 'light' && id !== 'harbor') L.frame(120, 54, 14, 20, '#b98a5e', (u, v) => v < 5 + noise(u / 4, 1, id.length) * 9 ? FOL.olive[2] : lt(T0.pal[8], .5));
+    T0.bg(I, L, Rw); EXT[id]?.(I, L, Rw, A); if (!T0.open && id !== 'light' && id !== 'harbor') L.frame(120, 54, 14, 20, '#b98a5e', (u, v) => v < 5 + noise(u / 4, 1, id.length) * 9 ? FOL.olive[2] : lt(T0.pal[8], .5));
     /* 벽 윗면 두께 */
     for (let i = 0; i <= S; i++) { const y = CY + (i >> 1) - WH; g.fillStyle = INK; g.fillRect(CX - 1 - i, y - 1, 1, 1); g.fillRect(CX + i, y - 1, 1, 1); } g.fillStyle = INK; g.fillRect(CX - S - 1, CY + S / 2 - WH - 1, 1, WH + 8); g.fillRect(CX + S, CY + S / 2 - WH - 1, 1, WH + 8);
     /* 계단: 왼쪽 앞으로 내려간다 */
-    for (let i = 0; i < 3; i++) I.box(84, S + i * 8, -7 - i * 6, 24, 8, 6, '#a87650', { t: (u, v) => u % 12 < 1 ? '#8a5f45' : v > 6.4 ? '#d9b98c' : '#b98a5e' });
-    for (let i = 0; i < S; i++) { g.fillStyle = INK; if (i > 0) g.fillRect(CX + S - 1 - i, CY + ((S + i) >> 1) + 7, 1, 1); if (i < 84 || i >= 108) g.fillRect(CX - S + i, CY + ((S + i) >> 1) + 7, 1, 1); }
+    for (let i = 0; i < 3; i++) I.box(STEP, S + i * 8, -7 - i * 6, 24, 8, 6, '#a87650', { t: (u, v) => u % 12 < 1 ? '#8a5f45' : v > 6.4 ? '#d9b98c' : '#b98a5e' });
+    for (let i = 0; i < S; i++) { g.fillStyle = INK; if (i > 0) g.fillRect(CX + S - 1 - i, CY + ((S + i) >> 1) + 7, 1, 1); if (i < STEP || i >= STEP + 24) g.fillRect(CX - S + i, CY + ((S + i) >> 1) + 7, 1, 1); }
+    for (const [a, b] of [[-17, 0], [0, -17], [17, 0], [0, 17]]) I.cyl(MAT[0] + a, MAT[1] + b, 0, 6, 3, a ? CR : lt(typeof T0.pal[8] === 'string' ? T0.pal[8] : RED0, .45), {});
     const things = [];
     const add = (depth, fn, line = .35) => things.push({ depth, ...sheet(VW, VH, CX, CY, fn, line) });
     for (const [d, fn] of T0.ob) add(d, fn);
-    add(122, I2 => TOY[id](I2, A)); things[things.length - 1].box = [38, 40, 84, 82];
+    add(122 + MID * 2, I2 => TOY[id](I2, A)); { const t = things[things.length - 1]; t.ay -= MID; t.box = [38, 40, 84, 82].map(v => v + MID); }
     /* 넓어진 자리: 벽 끝의 화분·방석·작은 액자 */
     const F2 = { truss: FOL.olive, temple: FOL.olive, clinic: FOL.green, market: FOL.olive, barn: FOL.green, harbor: FOL.green, works: FOL.green, hq: FOL.olive, archive: FOL.olive, light: FOL.olive }[id], k = ROOMN.indexOf(id), c2 = T0.pal[8];
-    add(140, I2 => k % 2 ? T.blade(I2, 131, 9, 0, 6, k % 3 ? '#b9603c' : CR, F2, k + 3, 28) : T.pot(I2, 131, 9, 0, 6, k % 3 ? '#b9603c' : CR, F2, k + 3, 20)); things[things.length - 1].box = [125, 3, 137, 15];
-    if (id !== 'barn') { add(136, I2 => { I2.cyl(10, 128, 0, 8, 6, typeof c2 === 'string' ? c2 : RED0, {}); I2.disc(10, 128, 5, 7, (x, y) => (Math.atan2(y, x) * 4 / Math.PI + 8 | 0) % 2 ? lt(c2, .3) : c2); }); things[things.length - 1].box = [3, 121, 17, 135]; }
+    add(S - 2, I2 => k % 2 ? T.blade(I2, S - 11, 9, 0, 6, k % 3 ? '#b9603c' : CR, F2, k + 3, 28) : T.pot(I2, S - 11, 9, 0, 6, k % 3 ? '#b9603c' : CR, F2, k + 3, 20)); things[things.length - 1].box = [S - 17, 3, S - 5, 15];
+    if (id !== 'barn') { add(S - 6, I2 => { I2.cyl(10, S - 14, 0, 8, 6, typeof c2 === 'string' ? c2 : RED0, {}); I2.disc(10, S - 14, 5, 7, (x, y) => (Math.atan2(y, x) * 4 / Math.PI + 8 | 0) % 2 ? lt(c2, .3) : c2); }); things[things.length - 1].box = [3, S - 21, 17, S - 7]; }
     /* 등: 늘 맨 위 */
-    const over = sheet(VW, VH, CX, CY, I2 => { for (const [x, y, z, len, col, kind] of T0.lamps) { if (kind === 'ring') { const [cx, cy] = I2.pr(x, y, z).map(Math.round); I2.P.r(cx, cy - len, 1, len, INK).ring(cx, cy + 4, 16, 6, INK).ring(cx, cy + 5, 16, 6, '#5a3b32'); I2.P.line(cx, cy - 4, cx - 15, cy + 4, INK).line(cx, cy - 4, cx + 15, cy + 4, INK); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, lx = Math.round(cx + Math.cos(a) * 16), ly = Math.round(cy + 4 + Math.sin(a) * 6); I2.P.r(lx - 1, ly - 5, 2, 5, CR).r(lx - 1, ly - 8, 2, 3, A ? '#ffd36a' : '#b9a987'); } } else T.hang(I2, x, y, z, len, col, A, kind); } });
+    const lamps = T0.lamps.map(([x, y, ...r]) => [x + MID, y + MID, ...r]);
+    const over = sheet(VW, VH, CX, CY, I2 => { for (const [x, y, z, len, col, kind] of lamps) { if (kind === 'ring') { const [cx, cy] = I2.pr(x, y, z).map(Math.round); I2.P.r(cx, cy - len, 1, len, INK).ring(cx, cy + 4, 16, 6, INK).ring(cx, cy + 5, 16, 6, '#5a3b32'); I2.P.line(cx, cy - 4, cx - 15, cy + 4, INK).line(cx, cy - 4, cx + 15, cy + 4, INK); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, lx = Math.round(cx + Math.cos(a) * 16), ly = Math.round(cy + 4 + Math.sin(a) * 6); I2.P.r(lx - 1, ly - 5, 2, 5, CR).r(lx - 1, ly - 8, 2, 3, A ? '#ffd36a' : '#b9a987'); } } else T.hang(I2, x, y, z, len, col, A, kind); } });
     /* 빛: 불 켜진 방은 등 아래가 따뜻하게 */
-    const glows = []; for (const [x, y, z] of T0.lamps) { const [cx, cy] = I.pr(x, y, z); glows.push([Math.round(cx), Math.round(cy + 8)]); } if (id === 'light') { const [cx, cy] = I.pr(60, 60, 26); glows.push([cx, cy]); } if (T0.fire) for (const [x, y, z] of T0.fire) { const [cx, cy] = I.pr(x, y, z); glows.push([cx, cy - 40]); }
+    const glows = []; for (const [x, y, z] of lamps) { const [cx, cy] = I.pr(x, y, z); glows.push([Math.round(cx), Math.round(cy + 8)]); } if (id === 'light') { const [cx, cy] = I.pr(60 + MID, 60 + MID, 26); glows.push([cx, cy]); } if (T0.fire) for (const [x, y, z] of T0.fire) { const [cx, cy] = I.pr(x, y, z); glows.push([cx, cy - 40]); }
     const out = { id, A, bg: c, things, over, glows, pal: T0.pal, w: VW, h: VH, open: !!T0.open }; memo.set(key, out); return out;
   }
   /* 육각 상자 모양(어둠을 덮을 때 쓴다) */
   const hexPath = g => { g.beginPath(); g.moveTo(CX, CY - WH); g.lineTo(CX + S, CY - WH + S / 2); g.lineTo(CX + S, CY + S / 2 + 7); g.lineTo(CX, CY + S + 7); g.lineTo(CX - S, CY + S / 2 + 7); g.lineTo(CX - S, CY - WH + S / 2); g.closePath(); };
 
-  const SPOT = { story: [14, 72], lock: [102, 18], note: [14, 44], more: [[62, 20], [120, 40], [120, 62], [36, 112], [60, 116], [120, 84]] };
+  const SPOT = { story: [14, 72], lock: [102, 26], note: [14, 44], more: [[62, 20], [160, 34], [160, 60], [40, 150], [72, 158], [160, 86]] };
   /* 책 → 자리. 학생에겐 자료가 든 것만, 선생님은 전부 */
   function slots(place, teacher) {
     const out = []; let m = 0; const used = new Set();
@@ -296,5 +322,5 @@
     if (dim) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(239,231,214,${dim})`; g.fillRect(0, 0, VW, VH); g.restore(); }
     shots.set(key, c); const o = PX.cv(VW, VH); PX.ctx(o).drawImage(c, 0, 0); return o;
   }
-  window.ROOM = { S, WH, VW, VH, CX, CY, build, slots, thing, shot, hexPath, SPOT, SOLID, ids: Object.keys(R) };
+  window.ROOM = { STEP, HUB: 61 + MID, MID, MAT, S, WH, VW, VH, CX, CY, build, slots, thing, shot, hexPath, SPOT, SOLID, ids: Object.keys(R) };
 })();

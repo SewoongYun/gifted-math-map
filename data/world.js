@@ -41,6 +41,10 @@ window.WORLD = {
      files 에 패들렛 주소를 적으면 "패들렛 열기" 단추가 생긴다. 비우면 없다 */
   board: { on: "auto", cats: ["궁금해요", "알아냈어요", "내 풀이", "제안해요"], max: 500, files: "" },
 
+  /* 친구와 함께 걷기: db 에 Firebase 웹 앱 설정을 적으면 위쪽에 '친구' 단추가 생긴다. null 이면 없다.
+     수업 암호를 아는 사람끼리만 보인다. 켜는 법은 "친구 함께 걷기 켜기.md" */
+  pals: { on: true, db: { apiKey: "AIzaSyCiy-d3NZoaxosGkNF7OZ4sG04dHCDUA1o", databaseURL: "https://gifted-math-map-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "gifted-math-map", appId: "1:159756927140:web:f7f7ade4a613b30da02631" } },
+
   /* 열어 둘 건물. "all" 이면 모두 열림. 주마다 하나씩 열려면 ["truss", "temple"] 처럼 적거나 주소 끝에 ?open=truss,temple */
   open: "all",
 
