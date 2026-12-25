@@ -35,7 +35,7 @@ window.WORLD = {
   /* 구글 시트 연동: url 이 비어 있으면 기록은 각자 기기에만 남는다.
      "나눔판 켜기.md" 대로 만든 웹 앱 주소(https://script.google.com/macros/s/…/exec)를 url 에 적으면 나눔판이 열린다.
      log 를 true 로 바꾸면 학생의 탐험 기록(방문·펼친 책·수첩)도 시트로 모은다("구글 시트 연동하기.md"). 나눔판만 쓸 때는 false 로 둔다 */
-  sheet: { url: "", key: "", log: false },
+  sheet: { url: "https://script.google.com/macros/s/AKfycbxkc_fb_XfFNrH9YtmyNGWku0dSJwWjZZdxPESDWLVIrBihavhhQdbQ9wlMYrQa0GLM/exec", key: "", log: false },
 
   /* 나눔판(함께 쓰는 게시판): "auto" 면 위의 sheet.url 이 적혀 있을 때 학생에게 보인다. false 면 숨긴다.
      files 에 패들렛 주소를 적으면 "패들렛 열기" 단추가 생긴다. 비우면 없다 */
