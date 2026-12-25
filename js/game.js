@@ -295,6 +295,7 @@ function hud() {
 }
 let last = performance.now();
 function tick(t) {
+  if (body.classList.contains('boarding')) { last = t; return setTimeout(() => requestAnimationFrame(tick), 250); }   /* 나눔판이 화면을 다 덮는 동안은 지도를 쉬게 한다 */
   const dt = Math.min(.05, (t - last) / 1000); last = t; now += dt; if (playing) { move(player, dt); for (const a of [player, ...(mode === 'room' ? [room?.keeper] : map.folk)]) if (a && a.poseT > 0 && (a.poseT -= dt) <= 0) a.pose = 0; if (mode === 'map') for (const f of map.folk) { if (Math.hypot(f.x - player.x, f.y - player.y) < 40) f.dir = DIR(player.x - f.x, player.y - f.y); else if (Math.random() < dt * .12) f.dir = [0, 1, 7, 2, 6][Math.random() * 5 | 0]; } if (room?.flash > 0) room.flash -= dt * .7; }
   live(dt); const [wx, wy] = camWant(), k = ease(dt, mode === 'room' ? 20 : 6); cam.x += (wx - cam.x) * k; cam.y += (wy - cam.y) * k; draw(); hud(); requestAnimationFrame(tick);
 }
