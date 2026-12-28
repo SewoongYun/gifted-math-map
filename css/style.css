@@ -151,3 +151,9 @@ kbd { font: inherit; font-size: 11px; line-height: 1; padding: 3px 5px 2px; back
 
 /* 세로 분수 */
 .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 3px; font-size: .92em; } .fr i { font-style: normal; padding: 1px 4px 0; } .fr i + i { border-top: 2px solid currentColor; }
+
+/* 나눔판: 문서 미리 보기와 내려받기 */
+.pic.page { position: relative; aspect-ratio: .707; background: #fff; box-shadow: inset 0 0 0 2px var(--line); padding: 2px; } .pic.page + .docrow { margin-top: 0; } .pic.page i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 12px; color: var(--mute); } .pic.page.got i { display: none; }
+.docrow { display: flex; align-items: stretch; margin-top: 10px; } .docrow .doc { flex: 1; min-width: 0; margin-top: 0; } .down { flex: none; padding: 6px 10px 4px; font-size: 12px; color: var(--ink); background: var(--soft); box-shadow: inset 2px 0 0 var(--line); } .down:hover { background: #fff1c9; } .down:disabled, .acts button:disabled { color: var(--mute); }
+.look .body.pages { display: block; padding: 10px; background: #d9d3c4; text-align: left; } .pg { width: var(--pw); margin: 0 auto 12px; background: #fff; box-shadow: 0 2px 0 var(--ink); overflow: hidden; } .pg canvas { display: block; width: 100%; height: 100%; }
+.zoom { flex: none; display: flex; align-items: center; gap: 8px; } .zoom em { font-style: normal; font-size: 13px; min-width: 62px; text-align: center; white-space: nowrap; } @media (max-width: 700px) { .look .viewer-bar { flex-wrap: wrap; gap: 8px 10px; } .look .viewer-bar b { flex: 1 0 100%; } }

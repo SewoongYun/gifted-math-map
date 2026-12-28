@@ -5,6 +5,7 @@
    data/world.js 의 board.on 이 "auto" 면 구글 시트 주소(sheet.url)가 적혀 있을 때만 학생에게 보인다. 선생님 보기에서는 늘 미리 볼 수 있다.
    시트가 이어져 있으면: 글은 시트의 '나눔판' 에, 사진과 파일은 선생님 드라이브에 담기고, 암호를 아는 사람에게만 보인다.
    이어져 있지 않으면: 쓴 글과 작은 사진이 이 기기에만 남는다(미리 보기용).
+   PDF 와 한글 파일은 카드에 첫 쪽이 보이고, 누르면 모든 쪽을 볼 수 있다(js/peek.js). 파일과 사진은 카드에서 바로 내려받는다.
    이름·학교·연락처는 받지 않는다. 사진은 올리기 전에 줄이고, 찍은 곳 같은 속 정보를 뺀다. */
 (() => {
   const W = window.WORLD, UI = window.UI, S = window.SYNC, C = W.board || {}, K = UI.kit, { el, esc, $, $$ } = K;
@@ -39,21 +40,43 @@
   const show = id => $$(`img[data-pic="${id}"]`).forEach(i => { i.src = 'data:image/jpeg;base64,' + PIC.get(id); i.parentNode.classList.add('got'); });
   const pull = async () => { if (pulling) return; pulling = true; while (wait.size) { const ids = [...wait].slice(0, 6); ids.forEach(i => wait.delete(i)); try { const r = await ask({ board: 'thumbs', ids }); for (const [i, d] of Object.entries(r.pics || {})) { PIC.set(i, d); show(i); } } catch { break; } } pulling = false; };
 
+  /* 받은 파일: 보고 나서 내려받을 때 다시 받지 않게 최근 몇 개를 담아 둔다 */
+  const FILE = new Map(), tried = new Set(), NOPE = new Set();                       /* NOPE: 미리 볼 수 없는 문서 */
+  const noPeek = id => { NOPE.add(id); $$(`[data-peek="${id}"]`).forEach(n => n.remove()); };
+  const fetchFile = q => { let p = FILE.get(q.id); if (!p) { p = ask({ board: 'file', id: q.id }).then(r => { if (!r.ok) throw r.why; return { name: r.name, blob: blobOf(r.data, r.name) }; }); FILE.set(q.id, p); p.catch(() => FILE.delete(q.id)); if (FILE.size > 4) FILE.delete(FILE.keys().next().value); } return p; };
+  const saveFile = f => { const u = URL.createObjectURL(f.blob), a = el('a'); a.href = u; a.download = f.name; a.hidden = true; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  const bytesOf = async b => new Uint8Array(await b.arrayBuffer());
+
+  /* 올리는 중인 글: 화면에는 바로 보이고 보내는 일은 뒤에서 차례대로 한다. 창을 닫아도 이어서 보낸다
+     card 는 화면에 보일 글, post 는 보낼 글, state 는 go(보내는 중) · fail(못 보냄) · ok(보냄, 목록에 나타나면 뺀다) */
+  const OUT = []; let sending = false, redraw = null;
+  const flushOut = async () => {
+    if (sending) return; sending = true;
+    for (let e; (e = OUT.find(x => x.state === 'go'));) {
+      let r = null; if (e.ready) await Promise.race([e.ready, nap(12000)]); try { for (let i = 0; i < 4; i++) { r = await ask({ board: 'add', place: e.at, post: e.post }, e.post.file ? 2 : 3); if (r.why !== 'many') break; await nap(2500); } } catch { r = null; }
+      if (r?.ok) { mine.own ||= {}; mine.own[e.card.id] = 1; if (r.wait) { (mine[e.at] ||= []).push({ ...e.card, peek: false, pic: false }); UI.toast('올렸어요. 선생님이 살펴본 뒤 모두에게 보여요.'); } keep(); e.post = null; e.state = 'ok'; e.card.t = new Date().toISOString(); if (r.wait) OUT.splice(OUT.indexOf(e), 1); }
+      else { e.state = 'fail'; e.why = r?.why; K.snd('no'); UI.toast(WHY[r?.why] || '올리지 못했어요. 카드의 다시 올리기를 눌러 주세요.'); }
+      redraw?.(r?.ok ? '' : r?.why || 'net');
+    }
+    sending = false;
+  };
+  addEventListener('beforeunload', e => { if (OUT.some(x => x.state === 'go')) e.preventDefault(); });                    /* 보내는 중에 창을 닫으려 하면 한 번 묻는다 */
+
   const rank = q => q.ord ?? (q.by === 't' ? -1e13 : 0) - Date.parse(q.t);
   UI.wall = { ask, bad, code, nickOf };                                             /* 함께 걷기(js/pals.js)도 같은 암호를 쓴다 */
   let draft = '';                                                                  /* 올리다 만 글은 창을 닫아도 남는다 */
   const ago = t => { const d = new Date(t), m = Math.floor((Date.now() - d) / 60000); return !(m >= 1) ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
   const LANE = ['#e8b84a', '#d65442', '#4f7a5a', '#4e7f86', '#c98a2b', '#7d6aa6', '#b8607a'];
 
-  UI.boardReset = () => { mine = {}; draft = ''; PIC.clear(); try { localStorage.removeItem(MK); sessionStorage.removeItem(CK); sessionStorage.removeItem(NK); } catch { /* 괜찮음 */ } };
+  UI.boardReset = () => { mine = {}; draft = ''; OUT.length = 0; PIC.clear(); FILE.clear(); try { localStorage.removeItem(MK); sessionStorage.removeItem(CK); sessionStorage.removeItem(NK); } catch { /* 괜찮음 */ } };
   UI.boardOn = teacher => !!(C.on === true || (C.on === 'auto' && linked) || teacher);
   UI.plaza = PLAZA; document.body.classList.toggle('boardon', UI.boardOn(false));
 
   UI.board = focus => {
     const box = el('div', 'sheet board padlet'), base = [PLAZA, ...W.places.filter(q => !q.sealed)].map((q, i) => ({ id: q.id, tag: q.tag, name: q.name, ask: q.ask || PLAZA.ask, color: LANE[i % LANE.length], ord: i, off: q !== PLAZA && !!UI.isOpen && !UI.isOpen(q) })), small = matchMedia('(max-width: 700px)');
-    let cur = focus?.id || 'home', cat = 0, list = [], sig = '', role = '', busy = false, tm = 0, seq = 0, att = null, to = cur, shutForm = null, ver = 0, held = null, moving = 0, chain = Promise.resolve(); const openKids = new Set(), lanes = [];
-    const close = K.modal(box, 'wide full', { firm: true, stop: () => { clearInterval(tm); hand.stop(); document.removeEventListener('paste', onPaste); document.body.classList.remove('boarding'); } }); document.body.classList.add('boarding'); mine.like ||= {}; mine.own ||= {}; mine.lanes ||= [];
-    const boss = () => !on || (role === 'teacher' && ver >= 2), canMove = q => !on || (ver >= 2 && !q.wait && (role === 'teacher' || !!mine.own[q.id]));
+    let cur = focus?.id || 'home', cat = 0, list = [], sig = '', role = '', busy = false, tm = 0, seq = 0, att = null, to = cur, shutForm = null, ver = 0, held = null, moving = 0, chain = Promise.resolve(); let seedT = 0; const openKids = new Set(), lanes = [];
+    const close = K.modal(box, 'wide full', { firm: true, stop: () => { clearInterval(tm); redraw = null; hand.stop(); document.removeEventListener('paste', onPaste); document.body.classList.remove('boarding'); } }); document.body.classList.add('boarding'); mine.like ||= {}; mine.own ||= {}; mine.lanes ||= [];
+    const boss = () => !on || (role === 'teacher' && ver >= 2), canMove = q => !on || (ver >= 2 && !q.wait && !q.send && (role === 'teacher' || !!mine.own[q.id]));
     const quiet = e => { if (e.key !== 'Escape') e.stopPropagation(); }, nope = t => { K.snd('no'); UI.toast(t); }; box.onkeydown = quiet;
 
     /* 위쪽: 제목 · 상태 · 차시 고르기 */
@@ -86,7 +109,7 @@
     const fab = el('button', 'btn main big fab', '＋ 올리기'); fab.type = 'button'; fab.onclick = () => { K.snd('pop'); compose(cur); };
     box.append(K.xbtn(close), top, tabs, shelf, fab);
     const mark2 = () => { $$('[data-p]', tabs).forEach(b => b.dataset.p === cur ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')); lanes.forEach(l => l.n.classList.toggle('on', l.id === cur)); };
-    const pick = (id, calm) => { if (!laneOf(id)) return; cur = id; mark2(); if (small.matches) shelf.scrollTop = 0; else { const l = laneOf(id).n; shelf.scrollTo({ left: l.offsetLeft - shelf.offsetLeft - 16, behavior: calm ? 'auto' : 'smooth' }); } };
+    const pick = (id, calm) => { if (!laneOf(id)) return; cur = id; mark2(); clearTimeout(seedT); seedT = setTimeout(seed, 400); if (small.matches) shelf.scrollTop = 0; else { const l = laneOf(id).n; shelf.scrollTo({ left: l.offsetLeft - shelf.offsetLeft - 16, behavior: calm ? 'auto' : 'smooth' }); } };
 
     /* 올리는 창 */
     const form = el('form', 'write', `<div class="cats" role="group" aria-label="글의 갈래">${CATS.map((c, i) => `<button type="button" data-c="${i}" style="--cc:${COL[i % 4]}">${esc(c)}</button>`).join('')}</div>
@@ -108,53 +131,78 @@
       if (!f || busy || box.classList.contains('locked')) return; const ext = extOf(f.name), pic = /^image\//.test(f.type) || /^(jpe?g|png|webp|gif|heic|heif|bmp)$/.test(ext); say('파일을 준비하는 중…');
       try {
         if (pic) { const r = await shrink(f); att = { name: '사진.jpg', ...r }; }
-        else { if (!DOC[ext]) return nope(WHY.type); const max = role === 'teacher' ? 20 : 8; if (f.size > max * MB) return nope(`파일이 너무 커요. ${max}MB까지 올릴 수 있어요.`); if (!on) return nope('문서는 구글 드라이브를 이은 뒤에 올릴 수 있어요.'); att = { name: f.name, data: await read64(f) }; }
+        else { if (!DOC[ext]) return nope(WHY.type); const max = role === 'teacher' ? 20 : 8; if (f.size > max * MB) return nope(`파일이 너무 커요. ${max}MB까지 올릴 수 있어요.`); if (!on) return nope('문서는 구글 드라이브를 이은 뒤에 올릴 수 있어요.'); const a = att = { name: f.name, data: await read64(f), doc: true }; if (UI.peek.can(ext)) a.ready = bytesOf(f).then(b => UI.peek.thumb(b, ext)).then(t => { a.thumb = t; const i = $('.ext', chip); if (t && att === a && i) { const m = el('img'); m.alt = '첫 쪽'; m.src = 'data:image/jpeg;base64,' + t; i.replaceWith(m); } }).catch(() => { /* 그리지 못해도 올릴 수는 있다 */ }); }
       } catch { return nope(pic ? '이 사진은 열 수 없어요. 화면을 찍어서 올려 보세요.' : '파일을 읽지 못했어요.'); } finally { status(); }
-      const base = att.name.slice(0, -(extOf(att.name).length + 1)); chip.hidden = false; chip.innerHTML = `${att.thumb ? `<img alt="올릴 사진" src="data:image/jpeg;base64,${att.thumb}">` : `<i class="ext">${esc(extOf(att.name))}</i>`}<label ${att.thumb ? 'hidden' : ''}><span>파일 이름</span><input type="text" maxlength="40" value="${esc(base)}"></label><button type="button" class="btn sm">빼기</button>`; $('button', chip).onclick = drop; if (box.isConnected) compose(id); K.snd('pop');
+      const base = att.name.slice(0, -(extOf(att.name).length + 1)); chip.hidden = false; chip.innerHTML = `${att.thumb ? `<img alt="올릴 사진" src="data:image/jpeg;base64,${att.thumb}">` : `<i class="ext">${esc(extOf(att.name))}</i>`}<label ${att.doc ? '' : 'hidden'}><span>파일 이름</span><input type="text" maxlength="40" value="${esc(base)}"></label><button type="button" class="btn sm">빼기</button>`; $('button', chip).onclick = drop; if (box.isConnected) compose(id); K.snd('pop');
     };
     $$('input[type=file]', form).forEach(i => i.onchange = () => { attach(i.files[0]); i.value = ''; });
     function onPaste(e) { const f = [...(e.clipboardData?.files || [])][0]; if (f && !box.classList.contains('locked')) { e.preventDefault(); attach(f, shutForm ? to : cur); } } document.addEventListener('paste', onPaste);
 
-    /* 보내기: 글과 댓글이 함께 쓴다 */
-    const send = async (q, at) => {
+    /* 보내기: 글과 댓글이 함께 쓴다. 화면에 먼저 보이고 시트에는 뒤에서 담는다(위쪽 OUT) */
+    const send = (q, at, ready) => {
       if (!on) { const o = { ...q, nick: nickOf() || '나', t: new Date().toISOString() }; if (q.file) { o.pic = true; o.thumb = q.file.thumb; o.file = q.file.name; } mine[at].push(o); mine[at] = mine[at].slice(-30); if (!keep()) { mine[at].pop(); nope('이 기기에 더 담을 자리가 없어요.'); return false; } return true; }
-      let r; try { r = await ask({ board: 'add', place: at, post: q }, q.file ? 2 : 3); } catch { nope('올리지 못했어요. 쓴 것은 그대로 있어요.'); return false; }
-      if (!r.ok) { if (r.why === 'code') { shutForm?.(); gate('암호가 바뀌었어요. 다시 적어 주세요.'); return false; } nope(WHY[r.why] || '올리지 못했어요. 쓴 것은 그대로 있어요.'); return false; }
-      mine.own[q.id] = 1; if (r.wait) mine[at].push({ ...q, file: q.file?.name || '', pic: false, nick: nickOf(), t: new Date().toISOString() }); if (q.file?.thumb) PIC.set(q.id, q.file.thumb); keep(); UI.toast(r.wait ? '올렸어요. 선생님이 살펴본 뒤 모두에게 보여요.' : '올렸어요!'); return true;
+      const sir = role === 'teacher', pic = !!q.file && /\.(jpg|png)$/i.test(q.file.name), e = { at, post: q, state: 'go', card: { id: q.id, to: q.to, cat: q.cat, text: q.text, link: q.link, file: q.file?.name || '', pic, peek: false, place: at, nick: sir ? '선생님' : nickOf(), by: sir ? 't' : '', t: new Date().toISOString(), like: 0 } };
+      if (q.file?.thumb) PIC.set(q.id, q.file.thumb); if (ready) e.ready = ready.then(t => { if (!t) return noPeek(q.id); if (e.post) e.post.file.thumb = t; PIC.set(q.id, t); show(q.id); });
+      OUT.push(e); flushOut(); status(); return true;
     };
+    redraw = why => { if (!box.isConnected) return; status(); if (why === 'code') return gate('암호가 바뀌었어요. 다시 적어 주세요.'); paint(); if (!why) load(); };
     form.onsubmit = async e => {
       e.preventDefault(); if (busy) return; const at = to, t = ta.value.trim(), link = $('input', lk).value.trim(); if (t.length < 2 && !att && !link) { ta.focus(); return; }
-      let file = null; if (att) { const n = $('input', chip).value.trim().replace(/[\\/:*?"<>|]/g, ' ') || '파일'; file = { ...att, name: n + '.' + extOf(att.name) }; }
+      const a0 = att; let file = null, ready = null; if (att) { const n = $('input', chip).value.trim().replace(/[\\/:*?"<>|]/g, ' ') || '파일'; file = { name: n + '.' + extOf(att.name), data: att.data }; if (att.thumb) file.thumb = att.thumb; else if (att.ready) ready = att.ready.then(() => a0.thumb); }
       const no = bad(t + ' ' + (file ? file.name : '')); if (no) return nope(no); if (link && !/^https:\/\/[^\s"'<>\\]{4,}$/.test(link)) return nope(WHY.link);
-      const go = $('.btn.main', form); busy = true; go.disabled = true; go.textContent = '올리는 중…'; const ok = await send({ id: newId(), to: '', cat: CATS[cat], text: t, link, file }, at); busy = false; go.disabled = false; go.textContent = '올리기';
-      if (ok) { ta.value = ''; $('input', lk).value = ''; lk.hidden = true; count(); drop(); shutForm?.(); K.snd('done'); if (small.matches) pick(at); if (laneOf(at)) laneOf(at).stack.scrollTop = 0; load(at); }
+      if (!send({ id: newId(), to: '', cat: CATS[cat], text: t, link, file }, at, ready)) return;
+      ta.value = ''; $('input', lk).value = ''; lk.hidden = true; count(); drop(); shutForm?.(); K.snd('done'); if (small.matches) pick(at); status(); paint(at); if (laneOf(at)) laneOf(at).stack.scrollTop = 0;
     };
 
     /* 글 한 장 */
     const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return '링크'; } };
+    const redo = (q, id) => q.send === 'fail' ? `<button type="button" data-a="again" data-k="${esc(id)}">다시 올리기</button><button type="button" data-a="drop" data-k="${esc(id)}">빼기</button>` : '';
     const card = (q, kids, at) => {
-      const i = Math.max(0, CATS.indexOf(q.cat)), a = el('article', 'post' + (q.wait || q.hide ? ' wait' : '') + (q.by === 't' ? ' teach' : '') + (canMove(q) ? ' mv' : '')), own = mine.own[q.id] || !on; a.dataset.id = q.id; a.style.setProperty('--cc', COL[i % 4]); const doc = q.file && !q.pic, fold = kids.length > 4 && !openKids.has(q.id), seen = fold ? kids.slice(-3) : kids;
-      a.innerHTML = `<p class="top"><b>${esc(q.nick)}</b><em>${q.by === 't' ? '자료' : esc(q.cat)}</em><small>${q.hide ? '가려 둔 글' : q.wait ? (on ? '선생님이 살펴보는 중' : '나만 보여요') : esc(ago(q.t))}</small>${canMove(q) ? '<button type="button" class="grip" data-a="grip" aria-label="카드 옮기기" title="끌어서 옮기기 · 누르면 옮길 곳 고르기"><i></i></button>' : ''}</p>${q.pic ? `<button type="button" class="pic" data-a="file" aria-label="사진 크게 보기"><img data-pic="${esc(q.id)}" alt="${esc(q.nick)}의 사진"></button>` : ''}${q.text ? `<p class="body">${esc(q.text)}</p>` : ''}${doc ? `<button type="button" class="doc" data-a="file"><i class="ext">${esc(extOf(q.file))}</i><span>${esc(q.file)}</span></button>` : ''}${q.link ? `<a class="doc" target="_blank" rel="noopener noreferrer nofollow"><i class="ext">링크</i><span>${esc(host(q.link))}</span></a>` : ''}<div class="acts"><button type="button" data-a="like" aria-pressed="${!!mine.like[q.id]}">나도 그래요 ${q.like || 0}</button>${own ? '<button type="button" data-a="del">지우기</button>' : ''}${role === 'teacher' && !own ? `<button type="button" data-a="show">${q.hide ? '다시 보이기' : '가리기'}</button>` : ''}</div>${q.teacher ? `<p class="reply teacher"><b>선생님</b>${esc(q.teacher)}</p>` : ''}${fold ? `<button type="button" class="more" data-a="kids">댓글 ${kids.length}개 모두 보기</button>` : ''}${seen.map(k => `<p class="reply${k.by === 't' ? ' teacher' : ''}${k.wait || k.hide ? ' wait' : ''}"><b>${esc(k.nick)}</b>${esc(k.text)}${mine.own[k.id] || !on ? `<button type="button" data-a="del" data-k="${esc(k.id)}">지우기</button>` : role === 'teacher' ? `<button type="button" data-a="show" data-k="${esc(k.id)}">${k.hide ? '다시 보이기' : '가리기'}</button>` : ''}</p>`).join('')}<form class="rebox"><input type="text" maxlength="200" placeholder="댓글 달기" aria-label="댓글" autocomplete="off"><button class="btn sm main">달기</button></form>`;
+      const i = Math.max(0, CATS.indexOf(q.cat)), off = q.send === 'go' || q.send === 'fail', a = el('article', 'post' + (q.wait || q.hide ? ' wait' : '') + (off ? ' ' + q.send : '') + (q.by === 't' ? ' teach' : '') + (canMove(q) ? ' mv' : '')), own = mine.own[q.id] || !on; a.dataset.id = q.id; a.style.setProperty('--cc', COL[i % 4]); const doc = q.file && !q.pic, peek = doc && UI.peek.can(extOf(q.file)) && !NOPE.has(q.id) && (!q.wait || PIC.has(q.id)), get = on && q.file && !q.wait && !off, fold = kids.length > 4 && !openKids.has(q.id), seen = fold ? kids.slice(-3) : kids;
+      a.innerHTML = `<p class="top"><b>${esc(q.nick)}</b><em>${q.by === 't' ? '자료' : esc(q.cat)}</em><small>${off ? (q.send === 'go' ? '저장하는 중…' : '올리지 못했어요') : q.hide ? '가려 둔 글' : q.wait ? (on ? '선생님이 살펴보는 중' : '나만 보여요') : esc(ago(q.t))}</small>${canMove(q) ? '<button type="button" class="grip" data-a="grip" aria-label="카드 옮기기" title="끌어서 옮기기 · 누르면 옮길 곳 고르기"><i></i></button>' : ''}</p>${q.pic ? `<button type="button" class="pic" data-a="file" aria-label="사진 크게 보기"><img data-pic="${esc(q.id)}" alt="${esc(q.nick)}의 사진"></button>` : ''}${q.text ? `<p class="body">${esc(q.text)}</p>` : ''}${peek ? `<button type="button" class="pic page" data-peek="${esc(q.id)}" data-a="file" aria-label="${esc(q.file)} 크게 보기"><img data-pic="${esc(q.id)}" alt=""><i>미리 보기를 만드는 중…</i></button>` : ''}${doc ? `<div class="docrow"><button type="button" class="doc" data-a="file"><i class="ext">${esc(extOf(q.file))}</i><span>${esc(q.file)}</span></button>${get ? `<button type="button" class="down" data-a="down" aria-label="${esc(q.file)} 내려받기">내려받기</button>` : ''}</div>` : ''}${q.link ? `<a class="doc" target="_blank" rel="noopener noreferrer nofollow"><i class="ext">링크</i><span>${esc(host(q.link))}</span></a>` : ''}<div class="acts">${off ? redo(q, q.id) : `<button type="button" data-a="like" aria-pressed="${!!mine.like[q.id]}">나도 그래요 ${q.like || 0}</button>${get && q.pic ? '<button type="button" data-a="down">내려받기</button>' : ''}${own ? '<button type="button" data-a="del">지우기</button>' : ''}${role === 'teacher' && !own ? `<button type="button" data-a="show">${q.hide ? '다시 보이기' : '가리기'}</button>` : ''}`}</div>${q.teacher ? `<p class="reply teacher"><b>선생님</b>${esc(q.teacher)}</p>` : ''}${fold ? `<button type="button" class="more" data-a="kids">댓글 ${kids.length}개 모두 보기</button>` : ''}${seen.map(k => `<p class="reply${k.by === 't' ? ' teacher' : ''}${k.wait || k.hide || (k.send && k.send !== 'ok') ? ' wait' : ''}"><b>${esc(k.nick)}</b>${esc(k.text)}${k.send && k.send !== 'ok' ? redo(k, k.id) : mine.own[k.id] || !on ? `<button type="button" data-a="del" data-k="${esc(k.id)}">지우기</button>` : role === 'teacher' ? `<button type="button" data-a="show" data-k="${esc(k.id)}">${k.hide ? '다시 보이기' : '가리기'}</button>` : ''}</p>`).join('')}${off ? '' : `<form class="rebox"><input type="text" maxlength="200" placeholder="댓글 달기" aria-label="댓글" autocomplete="off"><button class="btn sm main">달기</button></form>`}`;
       if (q.link && /^https:\/\//.test(q.link)) $('a.doc', a).href = q.link;
-      if (q.pic) { if (q.thumb) PIC.set(q.id, q.thumb); if (PIC.has(q.id)) { $('.pic img', a).src = 'data:image/jpeg;base64,' + PIC.get(q.id); $('.pic', a).classList.add('got'); } else wait.add(q.id); }
-      const re = $('.rebox', a), ri = $('input', re); ri.oninput = () => re.classList.toggle('has', !!ri.value.trim());
-      re.onsubmit = async e => { e.preventDefault(); const t = ri.value.trim(), no = bad(t); if (t.length < 2 || busy) return ri.focus(); if (no) return nope(no); const b = $('button', re); busy = true; b.disabled = true; const ok = await send({ id: newId(), to: q.id, cat: q.cat, text: t, link: '', file: null }, at); busy = false; b.disabled = false; if (ok) { ri.value = ''; ri.blur(); re.classList.remove('has'); K.snd('done'); load(at); } };
+      if (q.pic || peek) { if (q.thumb) PIC.set(q.id, q.thumb); if (PIC.has(q.id)) { $('.pic img', a).src = 'data:image/jpeg;base64,' + PIC.get(q.id); $('.pic', a).classList.add('got'); } else if (q.pic || q.peek) wait.add(q.id); }
+      const re = $('.rebox', a), ri = re && $('input', re); if (re) ri.oninput = () => re.classList.toggle('has', !!ri.value.trim());
+      if (re) re.onsubmit = e => { e.preventDefault(); const t = ri.value.trim(), no = bad(t); if (t.length < 2 || busy) return ri.focus(); if (no) return nope(no); if (send({ id: newId(), to: q.id, cat: q.cat, text: t, link: '', file: null }, at)) { ri.value = ''; ri.blur(); re.classList.remove('has'); K.snd('done'); status(); paint(at); } };
       a.onclick = async e => {
         const b = e.target.closest('[data-a]'); if (!b) return; const k = b.dataset.a, id = b.dataset.k || q.id;
-        if (k === 'grip') return moveForm(q); if (k === 'file') return openFile(q); if (k === 'kids') { openKids.add(q.id); return paint(at); }
+        if (k === 'grip') return moveForm(q); if (k === 'file') return off ? undefined : openFile(q);
+        if (k === 'down') { if (b.disabled) return; b.disabled = true; b.textContent = '받는 중…'; try { saveFile(await fetchFile(q)); K.snd('done'); } catch { nope('파일을 받아 오지 못했어요. 잠시 뒤 다시 눌러 주세요.'); } b.disabled = false; b.textContent = '내려받기'; return; } if (k === 'kids') { openKids.add(q.id); return paint(at); }
+        if (k === 'again' || k === 'drop') { const e = OUT.find(x => x.card.id === id); if (!e) return; K.snd('pop'); if (k === 'drop') OUT.splice(OUT.indexOf(e), 1); else { e.state = 'go'; flushOut(); } status(); return paint(at); }
         if (k === 'like') { if (mine.like[q.id]) return; mine.like[q.id] = 1; keep(); q.like = (q.like || 0) + 1; K.snd('pop'); b.setAttribute('aria-pressed', 'true'); b.textContent = `나도 그래요 ${q.like}`; if (on && !q.wait) ask({ board: 'like', place: at, id: q.id }).catch(() => {}); return; }
-        if (k === 'del') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '정말 지울까요?'; return; } b.disabled = true; if (on) { try { const r = await ask({ board: 'del', place: at, id }); if (!r.ok) throw 0; } catch { b.disabled = false; return nope('지우지 못했어요.'); } } mine[at] = mine[at].filter(x => x.id !== id && x.to !== id); delete mine.own[id]; keep(); K.snd('pop'); return load(at); }
-        if (k === 'show') { const t = id === q.id ? q : kids.find(x => x.id === id); b.disabled = true; try { await ask({ board: 'show', place: at, id, on: !!t.hide }); } catch { nope('바꾸지 못했어요.'); } load(at); }
+        if (k === 'del') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '정말 지울까요?'; return; } const hit = x => x.id === id || x.to === id, gone = list.filter(hit), had = mine[at].filter(hit), i = OUT.findIndex(x => x.card.id === id); if (i >= 0) OUT.splice(i, 1); list = list.filter(x => !hit(x)); mine[at] = mine[at].filter(x => !hit(x)); keep(); K.snd('pop'); if (on) later(() => ask({ board: 'del', place: at, id }).then(r => { if (r.ok) { delete mine.own[id]; keep(); } return r; }), () => { list.push(...gone); mine[at].push(...had); keep(); }); status(); return paint(at); }
+        if (k === 'show') { const t = id === q.id ? q : kids.find(x => x.id === id); const was = !!t.hide; t.hide = !was; K.snd('pop'); later(() => ask({ board: 'show', place: at, id, on: was }), () => { t.hide = was; }); return paint(at); }
       };
       return a;
     };
 
-    /* 크게 보기 · 내려받기 */
+    /* 크게 보기 · 내려받기: PDF 와 한글은 모든 쪽을 펼쳐 보인다. 워드·파워포인트·엑셀은 내려받기만 된다 */
     const openFile = async q => {
-      const v = el('div', 'viewer look'), bar = el('div', 'viewer-bar', `<b>${esc(q.file || '사진')}</b>`), body = el('div', 'body', q.pic && PIC.has(q.id) ? `<img alt="" src="data:image/jpeg;base64,${PIC.get(q.id)}">` : '<p>받는 중…</p>'); let url = ''; const shut = K.modal(v, 'wide', { stop: () => { if (url) setTimeout(() => URL.revokeObjectURL(url), 60000); } }); bar.append(K.xbtn(shut)); v.append(bar, body); if (!on) return;
-      try { const r = await ask({ board: 'file', id: q.id }); if (!r.ok) throw 0; url = URL.createObjectURL(blobOf(r.data, r.name)); const ext = extOf(r.name), a = el('a', 'btn sm', '내려받기'); a.href = url; a.download = r.name; bar.insertBefore(a, bar.lastChild);
-        if (q.pic) $('img', body) ? $('img', body).src = url : body.innerHTML = `<img alt="" src="${url}">`; else if (ext === 'pdf') { body.innerHTML = ''; const f = el('iframe'); f.src = url; f.title = r.name; body.append(f); } else body.innerHTML = `<p>${esc(r.name)}<br>위쪽 <b>내려받기</b>를 눌러 여세요.</p>`; } catch { if (!$('img', body)) body.innerHTML = '<p>파일을 받아 오지 못했어요. 잠시 뒤 다시 눌러 주세요.</p>'; }
+      const v = el('div', 'viewer look'), bar = el('div', 'viewer-bar', `<b>${esc(q.file || '사진')}</b>`), body = el('div', 'body', PIC.has(q.id) ? `<img alt="" src="data:image/jpeg;base64,${PIC.get(q.id)}">${q.pic ? '' : '<p>받는 중…</p>'}` : '<p>받는 중…</p>'); let url = '', off = null, over = false;
+      const shut = K.modal(v, 'wide', { stop: () => { over = true; off?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 60000); } }); bar.append(K.xbtn(shut)); v.append(bar, body); v.onkeydown = quiet; if (!on) return; const tell = t => { body.innerHTML = `<p>${t}</p>`; };
+      let f; try { f = await fetchFile(q); } catch { if (!q.pic || !$('img', body)) tell('파일을 받아 오지 못했어요. 잠시 뒤 다시 눌러 주세요.'); return; } if (over) return;
+      const ext = extOf(f.name), a = el('button', 'btn sm', '내려받기'); a.type = 'button'; a.onclick = () => saveFile(f); bar.insertBefore(a, bar.lastChild);
+      if (q.pic) { url = URL.createObjectURL(f.blob); $('img', body) ? $('img', body).src = url : body.innerHTML = `<img alt="" src="${url}">`; return; }
+      if (!UI.peek.can(ext)) return tell(`${esc(f.name)}<br>이 파일은 화면에서 볼 수 없어요. 위쪽 <b>내려받기</b>를 눌러 여세요.`);
+      $('p', body).innerHTML = ext === 'pdf' ? '펼치는 중…' : '한글 파일을 펼치는 중… 처음 한 번은 조금 걸려요.';
+      try { off = await UI.peek.view(body, await bytesOf(f.blob), ext, bar, () => over); if (over) off(); } catch (e) { if (!over) tell((e?.name === 'PasswordException' ? '암호가 걸린 파일이라 미리 볼 수 없어요.' : '이 파일은 미리 볼 수 없어요.') + '<br>위쪽 <b>내려받기</b>를 눌러 여세요.'); }
     };
+    /* 첫 쪽 그림이 아직 없는 문서는 이 기기에서 바로 만들어 보인다. 화면에 보이는 카드부터 하나씩 한다.
+       선생님은 만든 그림을 시트에 담아 둔다. 그다음부터는 모두에게 그림이 곧바로 뜬다 */
+    let seeding = false;
+    const seen = id => { const r = $(`[data-peek="${id}"]`, shelf)?.getBoundingClientRect(); return !!r && r.width > 0 && r.bottom > -200 && r.top < innerHeight + 400 && r.right > -100 && r.left < innerWidth + 200; };
+    const seed = async () => {
+      if (seeding || !on) return; seeding = true; const store = () => role === 'teacher' && ver >= 3;
+      const next = () => { const all = list.filter(x => x.file && !x.pic && !x.peek && !tried.has(x.id) && UI.peek.can(extOf(x.file))); return all.find(x => seen(x.id)) || (store() ? all[0] : null); };
+      for (let q; box.isConnected && (q = next());) {
+        tried.add(q.id); try {
+          let t = PIC.get(q.id); if (!t) { const f = await fetchFile(q); t = await UI.peek.thumb(await bytesOf(f.blob), extOf(f.name)); if (!t) throw 0; PIC.set(q.id, t); show(q.id); }
+          if (store() && (await ask({ board: 'peek', place: q.place, id: q.id, thumb: t })).ok) { const now = list.find(x => x.id === q.id); if (now) now.peek = true; }
+        } catch { if (!PIC.has(q.id)) noPeek(q.id); }
+      }
+      seeding = false;
+    };
+    box.addEventListener('scroll', () => { clearTimeout(seedT); seedT = setTimeout(seed, 250); }, true);
 
     /* ── 옮기기 ── to 칸의 idx 번째(0 이 맨 위)에 놓는다. 화면을 먼저 바꾸고 차례대로 보낸다. 실패하면 되돌린다 */
     const later = (job, undo) => { moving++; seq++; chain = chain.then(job).then(r => { if (!r.ok) throw r.why; }).catch(w => { undo?.(); sig = ''; nope(w === 'mine' ? '내가 올린 카드만 옮길 수 있어요.' : '바꾸지 못해서 되돌렸어요. 잠시 뒤 다시 해 주세요.'); if (box.isConnected) { syncLanes(); paint('*'); } }).then(() => { if (!--moving && box.isConnected) load(); }); };
@@ -227,7 +275,7 @@
     const paint = force => {
       if (held) return; const ids = new Set(list.map(q => q.id)), must = id => force === '*' || force === id || (Array.isArray(force) && force.includes(id));
       for (const l of lanes) {
-        const all = [...list.filter(q => q.place === l.id), ...mine[l.id].filter(q => !ids.has(q.id)).map(q => ({ ...q, wait: true, place: l.id, like: mine.like[q.id] ? 1 : 0 }))], tops = all.filter(q => !q.to).sort((a, b) => rank(a) - rank(b)), s = JSON.stringify([all, role, ver]); l.tops = tops;
+        const all = [...list.filter(q => q.place === l.id), ...mine[l.id].filter(q => !ids.has(q.id)).map(q => ({ ...q, wait: true, place: l.id, like: mine.like[q.id] ? 1 : 0 })), ...OUT.filter(e => !ids.has(e.card.id) && (list.find(x => x.id === e.card.to)?.place || e.at) === l.id).map(e => ({ ...e.card, send: e.state, peek: !e.card.pic && PIC.has(e.card.id) }))], tops = all.filter(q => !q.to).sort((a, b) => rank(a) - rank(b)), s = JSON.stringify([all, role, ver]); l.tops = tops;
         $('small', l.n.firstChild).textContent = tops.length || ''; $(`[data-p="${l.id}"] i`, tabs).textContent = tops.length || '';
         if (!must(l.id)) { if (s === l.sig) continue; if ($$('.rebox input', l.stack).some(i => i.value.trim() || i === document.activeElement)) continue; }
         /* 다시 그려도 쓰던 댓글은 남긴다 */
@@ -236,7 +284,7 @@
       }
       if (on) pull();
     };
-    const status = () => say(!on ? (C.on === true ? '지금은 이 기기에만 남아요.' : '선생님 미리 보기 · 아직 학생에게는 보이지 않아요.') : `${role === 'teacher' ? '선생님으로 들어옴 · ' : ''}글 ${list.filter(q => !q.to).length}개${role === 'teacher' && ver < 2 ? ' · 카드 옮기기와 차시 만들기는 구글 시트 코드를 새것으로 바꾸면 켜져요(나눔판 켜기.md)' : role === 'teacher' ? ' · 카드와 칸을 끌어서 옮겨 보세요' : ver >= 2 ? ' · 내 카드는 끌어서 옮길 수 있어요' : ''}`);
+    const status = () => say((OUT.some(e => e.state === 'go') ? '저장하는 중… · ' : '') + (!on ? (C.on === true ? '지금은 이 기기에만 남아요.' : '선생님 미리 보기 · 아직 학생에게는 보이지 않아요.') : `${role === 'teacher' ? '선생님으로 들어옴 · ' : ''}글 ${list.filter(q => !q.to).length}개${role === 'teacher' && ver < 2 ? ' · 카드 옮기기와 차시 만들기는 구글 시트 코드를 새것으로 바꾸면 켜져요(나눔판 켜기.md)' : role === 'teacher' && ver < 3 ? ' · 파일 미리 보기는 구글 시트 코드를 새것으로 바꾸면 더 빨리 떠요(나눔판 켜기.md)' : role === 'teacher' ? ' · 카드와 칸을 끌어서 옮겨 보세요' : ver >= 2 ? ' · 내 카드는 끌어서 옮길 수 있어요' : ''}`));
 
     /* 암호: 맞는지 확인이 끝난 뒤에만 판이 열린다 */
     const gate = msg => {
@@ -244,12 +292,12 @@
       g.onsubmit = async e => {
         e.preventDefault(); if (go.disabled) return; const c = ci.value.trim(), k = $('[data-g=nick]', g); if (!c) return ci.focus(); if (k) { const v = k.value.trim(); if (!v) return k.focus(); const no = bad(v); if (no) return nope(no); nickBox.set(v); }
         go.disabled = true; go.textContent = '확인하는 중…'; let r = null; try { r = await ask({ board: 'list', place: 'all', code: c }); } catch { /* 아래에서 알린다 */ } if (!box.isConnected) return; go.disabled = false; go.textContent = '들어가기';
-        if (r?.ok) { code.set(c); UI.pals?.auto(); g.remove(); box.classList.remove('locked'); K.snd('done'); sig = ''; take(r); pick(cur, true); return tick(); }
+        if (r?.ok) { code.set(c); UI.pals?.auto(); g.remove(); box.classList.remove('locked'); K.snd('done'); sig = ''; take(r); pick(cur, true); for (const e of OUT) if (e.state === 'fail' && e.why === 'code') e.state = 'go'; flushOut(); return tick(); }
         K.snd('no'); p.textContent = !r ? '이어지지 않았어요. 잠시 뒤 다시 눌러 주세요.' : r.why === 'code' ? '암호가 달라요. 다시 적어 주세요.' : r.why === 'off' ? '나눔판이 아직 닫혀 있어요.' : '들어가지 못했어요. 잠시 뒤 다시 눌러 주세요.'; ci.select(); ci.focus();
       };
       box.append(g); ci.focus({ preventScroll: true });
     };
-    const take = (r, force) => { role = r.role; ver = r.ver || 0; $('.cats', form).hidden = role === 'teacher'; if (!r.same) { list = r.posts || []; sig = r.sig || ''; mine.lanes = Array.isArray(r.lanes) ? r.lanes : []; keep(); } if (!held) syncLanes(); if (!r.same) { const have = new Set(list.map(q => q.id)); let cut = false; for (const l of lanes) { const n = mine[l.id].length; mine[l.id] = mine[l.id].filter(q => !have.has(q.id)); cut ||= mine[l.id].length !== n; } if (cut) keep(); } status(); paint(force); };
+    const take = (r, force) => { role = r.role; ver = r.ver || 0; $('.cats', form).hidden = role === 'teacher'; if (!r.same) { list = r.posts || []; sig = r.sig || ''; mine.lanes = Array.isArray(r.lanes) ? r.lanes : []; keep(); } for (const e of [...OUT]) if (e.state === 'ok' && (list.some(q => q.id === e.card.id) || Date.now() - Date.parse(e.card.t) > 60000)) OUT.splice(OUT.indexOf(e), 1); if (!held) syncLanes(); if (!r.same) { const have = new Set(list.map(q => q.id)); let cut = false; for (const l of lanes) { const n = mine[l.id].length; mine[l.id] = mine[l.id].filter(q => !have.has(q.id)); cut ||= mine[l.id].length !== n; } if (cut) keep(); } status(); paint(force); seed(); };
     async function load(force) {
       if (!on) { status(); return paint(force); } if (moving) return; const me = ++seq;
       try {
